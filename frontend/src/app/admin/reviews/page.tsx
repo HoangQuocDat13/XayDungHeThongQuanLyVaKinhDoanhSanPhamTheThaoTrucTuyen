@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
-import { ExternalLink, Eye, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ExternalLink, Eye, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -15,8 +15,11 @@ import {
   AdminDataTable,
   type AdminTableRow,
 } from "@/components/admin/data-table";
-import { mockSanPham } from "@/features/catalog/data/mock";
-import { mockDanhGia } from "@/features/order/data/mock";
+import {
+  layTatCaDanhGiaAdminApi,
+  xoaDanhGiaAdminApi,
+} from "@/features/review/services/reviews.service";
+import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
 import {
   formatDate,
   formatDateTime,
@@ -25,54 +28,131 @@ import {
 import type { DanhGia } from "@/types";
 
 export default function AdminReviewsPage() {
-  const [reviews, setReviews] = useState<DanhGia[]>(mockDanhGia);
-  const [ratingFilter, setRatingFilter] = useState("ALL");
-  const [productFilter, setProductFilter] = useState("ALL");
+  const [reviews, setReviews] = useState<DanhGia[]>([]);
+  const [dangTaiDuLieu, setDangTaiDuLieu] = useState<boolean>(true);
+  const [dangXoa, setDangXoa] = useState<boolean>(false);
+
+  const [ratingFilter, setRatingFilter] = useState<string>("ALL");
+  const [productFilter, setProductFilter] = useState<string>("ALL");
 
   const [selectedReview, setSelectedReview] = useState<DanhGia | null>(null);
   const [deletingReview, setDeletingReview] = useState<DanhGia | null>(null);
 
-  const handleDelete = () => {
-    if (!deletingReview) return;
-    setReviews((prev) => prev.filter((item) => item.id !== deletingReview.id));
-    if (selectedReview?.id === deletingReview.id) {
-      setSelectedReview(null);
+  async function taiDanhSachDanhGia() {
+    setDangTaiDuLieu(true);
+    try {
+      const duLieu = await layTatCaDanhGiaAdminApi();
+      setReviews(duLieu);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangTaiDuLieu(false);
     }
-    toast.info("Đã xóa đánh giá khỏi danh sách xem trước.");
-    setDeletingReview(null);
-  };
+  }
 
-  const filteredReviews = useMemo(() => {
-    return reviews.filter((review) => {
-      if (ratingFilter !== "ALL" && review.soSao !== Number(ratingFilter)) {
-        return false;
+  useEffect(function () {
+    taiDanhSachDanhGia();
+  }, []);
+
+  async function handleDelete() {
+    if (deletingReview === null) {
+      return;
+    }
+
+    setDangXoa(true);
+    try {
+      const ketQua = await xoaDanhGiaAdminApi(deletingReview.id);
+
+      setReviews(function (danhSachCu) {
+        const danhSachConLai: DanhGia[] = [];
+        for (let i = 0; i < danhSachCu.length; i = i + 1) {
+          if (danhSachCu[i].id !== deletingReview.id) {
+            danhSachConLai.push(danhSachCu[i]);
+          }
+        }
+        return danhSachConLai;
+      });
+
+      if (selectedReview !== null && selectedReview.id === deletingReview.id) {
+        setSelectedReview(null);
       }
-      if (productFilter !== "ALL" && review.sanPhamId !== productFilter) {
-        return false;
+
+      toast.info(ketQua.thongBao);
+      setDeletingReview(null);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangXoa(false);
+    }
+  }
+
+  const productOptions = useMemo(
+    function () {
+      const luaChon = [{ value: "ALL", label: "Tất cả sản phẩm" }];
+      const daCo: string[] = [];
+      for (let i = 0; i < reviews.length; i = i + 1) {
+        const sp = reviews[i].sanPham;
+        if (
+          sp !== undefined &&
+          sp !== null &&
+          daCo.includes(sp.id) === false
+        ) {
+          daCo.push(sp.id);
+          luaChon.push({ value: sp.id, label: sp.ten });
+        }
       }
-      return true;
-    });
-  }, [reviews, ratingFilter, productFilter]);
+      return luaChon;
+    },
+    [reviews]
+  );
+
+  const filteredReviews = useMemo(
+    function () {
+      const ketQua: DanhGia[] = [];
+      for (let i = 0; i < reviews.length; i = i + 1) {
+        const review = reviews[i];
+        if (
+          ratingFilter !== "ALL" &&
+          review.soSao !== Number(ratingFilter)
+        ) {
+          continue;
+        }
+        if (productFilter !== "ALL" && review.sanPhamId !== productFilter) {
+          continue;
+        }
+        ketQua.push(review);
+      }
+      return ketQua;
+    },
+    [reviews, ratingFilter, productFilter]
+  );
 
   const rows = useMemo<AdminTableRow[]>(
-    () =>
-      filteredReviews.map((review) => {
-        const product = mockSanPham.find(
-          (item) => item.id === review.sanPhamId
-        );
+    function () {
+      const danhSachHang: AdminTableRow[] = [];
+      for (let i = 0; i < filteredReviews.length; i = i + 1) {
+        const review = filteredReviews[i];
+        const product = review.sanPham;
         const images = review.hinhAnh
           ? review.hinhAnh
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
+            .split(",")
+            .map(function (s) {
+              return s.trim();
+            })
+            .filter(Boolean)
           : [];
         const reviewerName = review.nguoiDung?.hoTen ?? "Khách hàng";
 
-        return {
+        danhSachHang.push({
           id: review.id,
-          searchable: `${product?.ten ?? ""} ${reviewerName} ${
-            review.binhLuan ?? ""
-          }`,
+          searchable:
+            (product?.ten ?? "") +
+            " " +
+            reviewerName +
+            " " +
+            (review.binhLuan ?? ""),
           cells: [
             <span
               key="product"
@@ -107,7 +187,7 @@ export default function AdminReviewsPage() {
                 <span className="relative block h-10 w-10 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                   <Image
                     src={images[0]}
-                    alt={`Ảnh đánh giá từ ${reviewerName}`}
+                    alt={"Ảnh đánh giá từ " + reviewerName}
                     fill
                     sizes="40px"
                     unoptimized={!isConfiguredImageHost(images[0])}
@@ -133,7 +213,9 @@ export default function AdminReviewsPage() {
                 size="xs"
                 variant="secondary"
                 leftIcon={<Eye size={13} />}
-                onClick={() => setSelectedReview(review)}
+                onClick={function () {
+                  setSelectedReview(review);
+                }}
               >
                 Chi tiết
               </Button>
@@ -142,25 +224,29 @@ export default function AdminReviewsPage() {
                 variant="ghost"
                 className="text-danger hover:bg-red-50 hover:text-danger"
                 leftIcon={<Trash2 size={13} />}
-                onClick={() => setDeletingReview(review)}
+                onClick={function () {
+                  setDeletingReview(review);
+                }}
               >
                 Gỡ
               </Button>
             </div>,
           ],
-        };
-      }),
+        });
+      }
+      return danhSachHang;
+    },
     [filteredReviews]
   );
 
-  const modalProduct = selectedReview
-    ? mockSanPham.find((p) => p.id === selectedReview.sanPhamId)
-    : null;
+  const modalProduct = selectedReview?.sanPham ?? null;
   const modalImages = selectedReview?.hinhAnh
     ? selectedReview.hinhAnh
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
+      .split(",")
+      .map(function (s) {
+        return s.trim();
+      })
+      .filter(Boolean)
     : [];
 
   return (
@@ -171,14 +257,22 @@ export default function AdminReviewsPage() {
             <h2 className="text-xl font-bold text-slate-900">
               Đánh giá sản phẩm
             </h2>
-            <Badge variant="warning" size="sm">
-              Dữ liệu mẫu
+            <Badge variant="primary" size="sm">
+              Tổng số: {reviews.length} đánh giá
             </Badge>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             Theo dõi phản hồi thực tế, mức điểm sao và hình ảnh trải nghiệm sản phẩm từ khách hàng.
           </p>
         </div>
+        <Button
+          variant="outline"
+          loading={dangTaiDuLieu}
+          leftIcon={<RefreshCw size={15} />}
+          onClick={taiDanhSachDanhGia}
+        >
+          Làm mới
+        </Button>
       </div>
 
       <AdminDataTable
@@ -198,7 +292,9 @@ export default function AdminReviewsPage() {
             <Select
               aria-label="Lọc theo số sao"
               value={ratingFilter}
-              onChange={(e) => setRatingFilter(e.target.value)}
+              onChange={function (e) {
+                setRatingFilter(e.target.value);
+              }}
               options={[
                 { value: "ALL", label: "Tất cả mức sao" },
                 { value: "5", label: "5 sao (Tuyệt vời)" },
@@ -211,11 +307,10 @@ export default function AdminReviewsPage() {
             <Select
               aria-label="Lọc theo sản phẩm"
               value={productFilter}
-              onChange={(e) => setProductFilter(e.target.value)}
-              options={[
-                { value: "ALL", label: "Tất cả sản phẩm" },
-                ...mockSanPham.map((p) => ({ value: p.id, label: p.ten })),
-              ]}
+              onChange={function (e) {
+                setProductFilter(e.target.value);
+              }}
+              options={productOptions}
             />
           </>
         }
@@ -223,14 +318,15 @@ export default function AdminReviewsPage() {
 
       <Modal
         open={Boolean(selectedReview)}
-        onClose={() => setSelectedReview(null)}
+        onClose={function () {
+          setSelectedReview(null);
+        }}
         size="lg"
         title="Chi tiết đánh giá sản phẩm"
       >
-        {selectedReview && (
+        {selectedReview !== null && (
           <div className="space-y-6">
-            {/* Product info */}
-            {modalProduct && (
+            {modalProduct !== null && (
               <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
                 {modalProduct.anhDaiDien && (
                   <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -253,15 +349,10 @@ export default function AdminReviewsPage() {
                   <p className="font-semibold text-slate-900">
                     {modalProduct.ten}
                   </p>
-                  <p className="text-xs text-slate-600">
-                    {modalProduct.thuongHieu?.ten} ·{" "}
-                    {modalProduct.monTheThao?.ten}
-                  </p>
                 </div>
               </div>
             )}
 
-            {/* Reviewer & stars */}
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <Avatar
@@ -284,7 +375,6 @@ export default function AdminReviewsPage() {
               </div>
             </div>
 
-            {/* Comment */}
             <div className="rounded-2xl border border-slate-200 p-4">
               <p className="text-sm text-slate-800 leading-relaxed">
                 {selectedReview.binhLuan ||
@@ -292,35 +382,35 @@ export default function AdminReviewsPage() {
               </p>
             </div>
 
-            {/* Images */}
             {modalImages.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-900">
                   Ảnh thực tế từ khách hàng ({modalImages.length})
                 </h3>
                 <div className="flex flex-wrap gap-3">
-                  {modalImages.map((imgUrl, idx) => (
-                    <a
-                      key={`${imgUrl}-${idx}`}
-                      href={imgUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group relative h-28 w-28 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"
-                      aria-label={`Mở ảnh đánh giá ${idx + 1} trong tab mới`}
-                    >
-                      <Image
-                        src={imgUrl}
-                        alt={`Ảnh đánh giá ${idx + 1}`}
-                        fill
-                        sizes="112px"
-                        unoptimized={!isConfiguredImageHost(imgUrl)}
-                        className="object-cover transition-transform group-hover:scale-105"
-                      />
-                      <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md bg-slate-900/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                        <ExternalLink size={12} aria-hidden="true" />
-                      </span>
-                    </a>
-                  ))}
+                  {modalImages.map(function (imgUrl, idx) {
+                    return (
+                      <a
+                        key={imgUrl + "-" + idx}
+                        href={imgUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group relative h-28 w-28 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"
+                      >
+                        <Image
+                          src={imgUrl}
+                          alt={"Ảnh đánh giá " + (idx + 1)}
+                          fill
+                          sizes="112px"
+                          unoptimized={!isConfiguredImageHost(imgUrl)}
+                          className="object-cover transition-transform group-hover:scale-105"
+                        />
+                        <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md bg-slate-900/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                          <ExternalLink size={12} aria-hidden="true" />
+                        </span>
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -330,13 +420,17 @@ export default function AdminReviewsPage() {
                 variant="ghost"
                 className="text-danger hover:bg-red-50 hover:text-danger"
                 leftIcon={<Trash2 size={15} />}
-                onClick={() => setDeletingReview(selectedReview)}
+                onClick={function () {
+                  setDeletingReview(selectedReview);
+                }}
               >
                 Gỡ đánh giá vi phạm
               </Button>
               <Button
                 variant="secondary"
-                onClick={() => setSelectedReview(null)}
+                onClick={function () {
+                  setSelectedReview(null);
+                }}
               >
                 Đóng
               </Button>
@@ -347,10 +441,12 @@ export default function AdminReviewsPage() {
 
       <ConfirmDialog
         open={Boolean(deletingReview)}
-        onClose={() => setDeletingReview(null)}
+        onClose={function () {
+          setDeletingReview(null);
+        }}
         onConfirm={handleDelete}
-        title="Gỡ đánh giá này khỏi danh sách?"
-        description="Thao tác chỉ áp dụng trên dữ liệu xem trước để kiểm duyệt nội dung không phù hợp."
+        title="Gỡ đánh giá này khỏi hệ thống?"
+        description="Đánh giá và hình ảnh đính kèm trên Cloudinary sẽ bị xóa vĩnh viễn."
         confirmLabel="Xác nhận gỡ"
       />
     </div>

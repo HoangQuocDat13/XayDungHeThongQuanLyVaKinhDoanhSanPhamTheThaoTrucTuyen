@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,16 @@ import {
   AdminDataTable,
   type AdminTableRow,
 } from "@/components/admin/data-table";
-import { mockMonTheThao } from "@/features/catalog/data/mock";
+import {
+  capNhatMonTheThaoApi,
+  layDanhSachMonTheThaoApi,
+  taoMonTheThaoApi,
+  xoaMonTheThaoApi,
+} from "@/features/sport/services/sports.service";
+import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
 import type { MonTheThao } from "@/types";
 
-function slugifyVi(str: string) {
+function slugifyVi(str: string): string {
   return str
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -26,105 +32,196 @@ function slugifyVi(str: string) {
 }
 
 export default function AdminSportsPage() {
-  const [sports, setSports] = useState<MonTheThao[]>(mockMonTheThao);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [sports, setSports] = useState<MonTheThao[]>([]);
+  const [dangTaiDanhSach, setDangTaiDanhSach] = useState<boolean>(true);
+  const [dangLuuDuLieu, setDangLuuDuLieu] = useState<boolean>(false);
+
+  const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [editingSport, setEditingSport] = useState<MonTheThao | null>(null);
   const [deletingSport, setDeletingSport] = useState<MonTheThao | null>(null);
 
-  const [ten, setTen] = useState("");
-  const [slug, setSlug] = useState("");
+  const [ten, setTen] = useState<string>("");
+  const [slug, setSlug] = useState<string>("");
 
-  const openAdd = () => {
+  // Hàm tải danh sách môn thể thao từ Database
+  async function taiDanhSachMonTheThao() {
+    setDangTaiDanhSach(true);
+    try {
+      const duLieu = await layDanhSachMonTheThaoApi();
+      setSports(duLieu);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangTaiDanhSach(false);
+    }
+  }
+
+  useEffect(function () {
+    taiDanhSachMonTheThao();
+  }, []);
+
+  function openAdd() {
     setEditingSport(null);
     setTen("");
     setSlug("");
     setModalOpen(true);
-  };
+  }
 
-  const openEdit = (sport: MonTheThao) => {
+  function openEdit(sport: MonTheThao) {
     setEditingSport(sport);
     setTen(sport.ten);
     setSlug(sport.duongDanNgan);
     setModalOpen(true);
-  };
+  }
 
-  const handleSave = (e: React.FormEvent) => {
+  // Xử lý Tạo mới hoặc Cập nhật môn thể thao
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!ten.trim()) {
+    const tenDaCat: string = ten.trim();
+    if (tenDaCat === "") {
       toast.error("Vui lòng nhập tên môn thể thao.");
       return;
     }
-    const finalSlug = slug.trim() || slugifyVi(ten);
-    if (editingSport) {
-      setSports((prev) =>
-        prev.map((s) =>
-          s.id === editingSport.id
-            ? { ...s, ten: ten.trim(), duongDanNgan: finalSlug }
-            : s
-        )
-      );
-      toast.success(`Đã cập nhật môn "${ten.trim()}" (xem trước).`);
-    } else {
-      setSports((prev) => [
-        {
-          id: `mt-${Date.now()}`,
-          ten: ten.trim(),
-          duongDanNgan: finalSlug,
-          _count: { sanPham: 0 },
-        },
-        ...prev,
-      ]);
-      toast.success(`Đã thêm môn thể thao "${ten.trim()}" (xem trước).`);
-    }
-    setModalOpen(false);
-  };
 
-  const handleDelete = () => {
-    if (!deletingSport) return;
-    setSports((prev) => prev.filter((s) => s.id !== deletingSport.id));
-    toast.info(`Đã xóa môn "${deletingSport.ten}" khỏi danh sách mẫu.`);
-    setDeletingSport(null);
-  };
+    let finalSlug: string = slug.trim();
+    if (finalSlug === "") {
+      finalSlug = slugifyVi(tenDaCat);
+    } else {
+      finalSlug = slugifyVi(finalSlug);
+    }
+
+    setDangLuuDuLieu(true);
+    try {
+      if (editingSport !== null) {
+        const ketQuaCapNhat = await capNhatMonTheThaoApi(editingSport.id, {
+          ten: tenDaCat,
+          duongDanNgan: finalSlug,
+        });
+
+        setSports(function (danhSachCu) {
+          const danhSachMoi: MonTheThao[] = [];
+          for (let i = 0; i < danhSachCu.length; i = i + 1) {
+            const item = danhSachCu[i];
+            if (item.id === editingSport.id) {
+              danhSachMoi.push(ketQuaCapNhat.duLieu);
+            } else {
+              danhSachMoi.push(item);
+            }
+          }
+          return danhSachMoi;
+        });
+
+        toast.success(ketQuaCapNhat.thongBao);
+      } else {
+        const ketQuaTaoMoi = await taoMonTheThaoApi({
+          ten: tenDaCat,
+          duongDanNgan: finalSlug,
+        });
+
+        setSports(function (danhSachCu) {
+          return [ketQuaTaoMoi.duLieu, ...danhSachCu];
+        });
+
+        toast.success(ketQuaTaoMoi.thongBao);
+      }
+
+      setModalOpen(false);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangLuuDuLieu(false);
+    }
+  }
+
+  // Xử lý Xóa môn thể thao
+  async function handleDelete() {
+    if (deletingSport === null) {
+      return;
+    }
+
+    setDangLuuDuLieu(true);
+    try {
+      const ketQua = await xoaMonTheThaoApi(deletingSport.id);
+
+      setSports(function (danhSachCu) {
+        const danhSachConLai: MonTheThao[] = [];
+        for (let i = 0; i < danhSachCu.length; i = i + 1) {
+          if (danhSachCu[i].id !== deletingSport.id) {
+            danhSachConLai.push(danhSachCu[i]);
+          }
+        }
+        return danhSachConLai;
+      });
+
+      toast.info(ketQua.thongBao);
+      setDeletingSport(null);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangLuuDuLieu(false);
+    }
+  }
 
   const rows = useMemo<AdminTableRow[]>(
-    () =>
-      sports.map((sport) => ({
-        id: sport.id,
-        searchable: `${sport.ten} ${sport.duongDanNgan}`,
-        cells: [
-          <span key="name" className="font-semibold text-slate-900">
-            {sport.ten}
-          </span>,
-          <code
-            key="slug"
-            className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
-          >
-            /sports/{sport.duongDanNgan}
-          </code>,
-          <span key="count" className="font-medium text-slate-800">
-            {sport._count?.sanPham ?? 0} sản phẩm
-          </span>,
-          <div key="actions" className="flex items-center gap-2">
-            <Button
-              size="xs"
-              variant="secondary"
-              leftIcon={<Pencil size={14} />}
-              onClick={() => openEdit(sport)}
+    function () {
+      const danhSachHang: AdminTableRow[] = [];
+
+      for (let i = 0; i < sports.length; i = i + 1) {
+        const sport = sports[i];
+
+        let soLuongSanPham: number = 0;
+        if (sport._count !== undefined && sport._count.sanPham !== undefined) {
+          soLuongSanPham = sport._count.sanPham;
+        }
+
+        danhSachHang.push({
+          id: sport.id,
+          searchable: sport.ten + " " + sport.duongDanNgan,
+          cells: [
+            <span key="name" className="font-semibold text-slate-900">
+              {sport.ten}
+            </span>,
+            <code
+              key="slug"
+              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
             >
-              Sửa
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              className="text-danger hover:bg-red-50 hover:text-danger"
-              leftIcon={<Trash2 size={14} />}
-              onClick={() => setDeletingSport(sport)}
-            >
-              Xóa
-            </Button>
-          </div>,
-        ],
-      })),
+              /sports/{sport.duongDanNgan}
+            </code>,
+            <span key="count" className="font-medium text-slate-800">
+              {soLuongSanPham} sản phẩm
+            </span>,
+            <div key="actions" className="flex items-center gap-2">
+              <Button
+                size="xs"
+                variant="secondary"
+                leftIcon={<Pencil size={14} />}
+                onClick={function () {
+                  openEdit(sport);
+                }}
+              >
+                Sửa
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                className="text-danger hover:bg-red-50 hover:text-danger"
+                leftIcon={<Trash2 size={14} />}
+                onClick={function () {
+                  setDeletingSport(sport);
+                }}
+              >
+                Xóa
+              </Button>
+            </div>,
+          ],
+        });
+      }
+
+      return danhSachHang;
+    },
     [sports]
   );
 
@@ -134,17 +231,27 @@ export default function AdminSportsPage() {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold text-slate-900">Môn thể thao</h2>
-            <Badge variant="warning" size="sm">
-              Dữ liệu mẫu
+            <Badge variant="primary" size="sm">
+              Tổng số: {sports.length} bộ môn
             </Badge>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             Quản lý các bộ môn thể thao đóng vai trò phân loại sản phẩm trên cửa hàng.
           </p>
         </div>
-        <Button leftIcon={<Plus size={17} />} onClick={openAdd}>
-          Thêm môn thể thao
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            loading={dangTaiDanhSach}
+            leftIcon={<RefreshCw size={15} />}
+            onClick={taiDanhSachMonTheThao}
+          >
+            Làm mới
+          </Button>
+          <Button leftIcon={<Plus size={17} />} onClick={openAdd}>
+            Thêm môn thể thao
+          </Button>
+        </div>
       </div>
 
       <AdminDataTable
@@ -155,9 +262,13 @@ export default function AdminSportsPage() {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={function () {
+          setModalOpen(false);
+        }}
         title={
-          editingSport ? "Chỉnh sửa môn thể thao" : "Thêm môn thể thao mới"
+          editingSport !== null
+            ? "Chỉnh sửa môn thể thao"
+            : "Thêm môn thể thao mới"
         }
       >
         <form onSubmit={handleSave} className="space-y-4">
@@ -165,9 +276,12 @@ export default function AdminSportsPage() {
             label="Tên môn thể thao"
             required
             value={ten}
-            onChange={(e) => {
-              setTen(e.target.value);
-              if (!editingSport) setSlug(slugifyVi(e.target.value));
+            onChange={function (e) {
+              const giaTriMoi: string = e.target.value;
+              setTen(giaTriMoi);
+              if (editingSport === null) {
+                setSlug(slugifyVi(giaTriMoi));
+              }
             }}
             placeholder="Ví dụ: Cầu lông, Đạp xe..."
           />
@@ -175,19 +289,23 @@ export default function AdminSportsPage() {
             label="Đường dẫn ngắn (slug)"
             required
             value={slug}
-            onChange={(e) => setSlug(slugifyVi(e.target.value))}
+            onChange={function (e) {
+              setSlug(slugifyVi(e.target.value));
+            }}
             placeholder="cau-long"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setModalOpen(false)}
+              onClick={function () {
+                setModalOpen(false);
+              }}
             >
               Hủy
             </Button>
-            <Button type="submit">
-              {editingSport ? "Lưu thay đổi" : "Tạo môn thể thao"}
+            <Button type="submit" loading={dangLuuDuLieu}>
+              {editingSport !== null ? "Lưu thay đổi" : "Tạo môn thể thao"}
             </Button>
           </div>
         </form>
@@ -195,10 +313,12 @@ export default function AdminSportsPage() {
 
       <ConfirmDialog
         open={Boolean(deletingSport)}
-        onClose={() => setDeletingSport(null)}
+        onClose={function () {
+          setDeletingSport(null);
+        }}
         onConfirm={handleDelete}
-        title={`Xóa môn thể thao "${deletingSport?.ten ?? ""}"?`}
-        description="Thao tác chỉ xóa trong chế độ xem trước trên trình duyệt."
+        title={"Xóa môn thể thao \"" + (deletingSport?.ten ?? "") + "\"?"}
+        description="Môn thể thao này sẽ bị xóa vĩnh viễn khỏi cơ sở dữ liệu (chỉ xóa được khi chưa có sản phẩm nào thuộc môn này)."
       />
     </div>
   );

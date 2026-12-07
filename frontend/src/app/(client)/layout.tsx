@@ -1,5 +1,6 @@
 import { ClientFooter } from "@/components/layouts/client-footer";
 import { ClientHeader } from "@/components/layouts/client-header";
+import { AiAdvisorWidget } from "@/features/ai/components/ai-advisor-widget";
 
 export default function ClientLayout({
   children,
@@ -13,6 +14,7 @@ export default function ClientLayout({
         {children}
       </main>
       <ClientFooter />
+      <AiAdvisorWidget />
     </div>
   );
 }

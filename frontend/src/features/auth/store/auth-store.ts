@@ -2,10 +2,8 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { DiaChi, NguoiDung, VaiTro } from "@/types";
-
-// MOCK DATA – Authentication state (Dữ liệu mẫu trải nghiệm giao diện)
-// Replace with real session/cookie auth flow when backend is ready
+import type { DiaChi, NguoiDung, PhuongThucDangNhap, VaiTro } from "@/types";
+import type { ThongTinNguoiDungPhanHoi } from "../services/auth.service";
 
 export interface AuthUser {
   id: string;
@@ -13,154 +11,198 @@ export interface AuthUser {
   hoTen: string;
   anhDaiDien?: string | null;
   vaiTro: VaiTro;
+  phuongThuc?: PhuongThucDangNhap;
   nguoiDung?: NguoiDung;
 }
 
-export const DEMO_ACCOUNTS: AuthUser[] = [
-  {
-    id: "tk-khach-1",
-    email: "an.nguyen@gmail.com",
-    hoTen: "Nguyễn Văn An",
-    anhDaiDien: null,
-    vaiTro: "KHACH_HANG",
-    nguoiDung: {
-      id: "nd-1",
-      taiKhoanId: "tk-khach-1",
-      hoTen: "Nguyễn Văn An",
-      soDienThoai: "0901234567",
-      anhDaiDien: null,
-      gioiTinh: "NAM",
-      chieuCao: 173,
-      canNang: 68,
-      ngayTao: "2026-03-15T00:00:00Z",
-      ngayCapNhat: "2026-10-20T00:00:00Z",
-      diaChi: [
-        {
-          id: "dc-1",
-          nguoiDungId: "nd-1",
-          tenNguoiNhan: "Nguyễn Văn An",
-          soDienThoai: "0901234567",
-          duong: "123 Nguyễn Trãi",
-          phuong: "Phường 2",
-          quan: "Quận 5",
-          thanhPho: "TP. Hồ Chí Minh",
-          macDinh: true,
-        },
-        {
-          id: "dc-2",
-          nguoiDungId: "nd-1",
-          tenNguoiNhan: "Nguyễn Văn An (Văn phòng)",
-          soDienThoai: "0901234567",
-          duong: "45 Lê Duẩn",
-          phuong: "Phường Bến Nghé",
-          quan: "Quận 1",
-          thanhPho: "TP. Hồ Chí Minh",
-          macDinh: false,
-        },
-      ],
-    },
-  },
-  {
-    id: "tk-admin-1",
-    email: "tuan@sportzone.vn",
-    hoTen: "Nguyễn Minh Tuấn",
-    anhDaiDien: "https://picsum.photos/seed/admin1/60/60",
-    vaiTro: "QUAN_TRI_VIEN",
-    nguoiDung: {
-      id: "u-1",
-      taiKhoanId: "tk-admin-1",
-      hoTen: "Nguyễn Minh Tuấn",
-      soDienThoai: "0901111111",
-      anhDaiDien: "https://picsum.photos/seed/admin1/60/60",
-      gioiTinh: "NAM",
-      chieuCao: 176,
-      canNang: 72,
-      ngayTao: "2026-01-01T00:00:00Z",
-      ngayCapNhat: "2026-11-01T00:00:00Z",
-      diaChi: [
-        {
-          id: "dc-admin-1",
-          nguoiDungId: "u-1",
-          tenNguoiNhan: "Nguyễn Minh Tuấn",
-          soDienThoai: "0901111111",
-          duong: "123 Nguyễn Trãi",
-          phuong: "Phường Bến Thành",
-          quan: "Quận 1",
-          thanhPho: "TP. Hồ Chí Minh",
-          macDinh: true,
-        },
-      ],
-    },
-  },
-  {
-    id: "tk-staff-1",
-    email: "lananh@sportzone.vn",
-    hoTen: "Trần Thị Lan Anh",
-    anhDaiDien: "https://picsum.photos/seed/admin2/60/60",
-    vaiTro: "NHAN_VIEN",
-    nguoiDung: {
-      id: "u-2",
-      taiKhoanId: "tk-staff-1",
-      hoTen: "Trần Thị Lan Anh",
-      soDienThoai: "0902222222",
-      anhDaiDien: "https://picsum.photos/seed/admin2/60/60",
-      gioiTinh: "NU",
-      chieuCao: 162,
-      canNang: 52,
-      ngayTao: "2026-02-10T00:00:00Z",
-      ngayCapNhat: "2026-10-15T00:00:00Z",
-      diaChi: [],
-    },
-  },
-];
-
 interface AuthStore {
   user: AuthUser | null;
+  accessToken: string | null;
   isAuthenticated: boolean;
-  login: (user: AuthUser) => void;
+  login: (user: AuthUser, token: string) => void;
   logout: () => void;
   updateProfile: (data: Partial<AuthUser>) => void;
   updateAddresses: (addresses: DiaChi[]) => void;
 }
 
+// Hàm kiểm tra xem chuỗi JWT Token đã hết hạn (quá 2 tiếng) hay chưa
+export function kiemTraTokenDaHetHan(token: string | null): boolean {
+  if (token === null || token === "") {
+    return true;
+  }
+
+  try {
+    // Chuỗi JWT gồm 3 phần ngăn cách bởi dấu chấm: Header.Payload.Signature
+    const cacPhanToken: string[] = token.split(".");
+    if (cacPhanToken.length !== 3) {
+      return true;
+    }
+
+    // Giải mã phần Payload (phần thứ 2) từ chuẩn Base64
+    const chuoiPayloadBase64: string = cacPhanToken[1]
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+    const chuoiJsonPayload: string = window.atob(chuoiPayloadBase64);
+    const duLieuPayload = JSON.parse(chuoiJsonPayload);
+
+    // Trường exp trong JWT lưu thời điểm hết hạn tính bằng giây
+    if (typeof duLieuPayload.exp !== "number") {
+      return false;
+    }
+
+    const thoiGianHienTaiGiay: number = Math.floor(Date.now() / 1000);
+    if (thoiGianHienTaiGiay >= duLieuPayload.exp) {
+      // Thời gian hiện tại đã vượt quá thời điểm hết hạn -> Token đã hết hạn
+      return true;
+    }
+
+    return false;
+  } catch (error) {
+    return true;
+  }
+}
+
+// Hàm chuyển đổi dữ liệu từ Backend trả về sang cấu trúc AuthUser của Frontend
+export function chuyenDoiDuLieuNguoiDung(
+  duLieuBackend: ThongTinNguoiDungPhanHoi
+): AuthUser {
+  const ngayHienTai: string = new Date().toISOString();
+
+  let idHoSoNguoiDung: string = "nd-" + duLieuBackend.taiKhoanId;
+  if (duLieuBackend.nguoiDungId !== null) {
+    idHoSoNguoiDung = duLieuBackend.nguoiDungId;
+  }
+
+  let anhDaiDienNguoiDung: string | null = null;
+  if (
+    duLieuBackend.anhDaiDien !== undefined &&
+    duLieuBackend.anhDaiDien !== null
+  ) {
+    anhDaiDienNguoiDung = duLieuBackend.anhDaiDien;
+  }
+
+  const hoSoNguoiDung: NguoiDung = {
+    id: idHoSoNguoiDung,
+    taiKhoanId: duLieuBackend.taiKhoanId,
+    hoTen: duLieuBackend.hoTen,
+    soDienThoai: duLieuBackend.soDienThoai,
+    anhDaiDien: anhDaiDienNguoiDung,
+    gioiTinh: null,
+    chieuCao: null,
+    canNang: null,
+    ngayTao: ngayHienTai,
+    ngayCapNhat: ngayHienTai,
+    diaChi: [],
+  };
+
+  const authUser: AuthUser = {
+    id: duLieuBackend.taiKhoanId,
+    email: duLieuBackend.email,
+    hoTen: duLieuBackend.hoTen,
+    anhDaiDien: anhDaiDienNguoiDung,
+    vaiTro: duLieuBackend.vaiTro,
+    phuongThuc: duLieuBackend.phuongThuc,
+    nguoiDung: hoSoNguoiDung,
+  };
+
+  return authUser;
+}
+
 export const useAuthStore = create<AuthStore>()(
   persist(
-    (set) => ({
-      user: null,
-      isAuthenticated: false,
+    function (set) {
+      return {
+        user: null,
+        accessToken: null,
+        isAuthenticated: false,
 
-      login: (user) => set({ user, isAuthenticated: true }),
+        // Lưu thông tin người dùng và token khi đăng nhập thành công
+        login: function (user: AuthUser, token: string) {
+          if (typeof window !== "undefined") {
+            localStorage.setItem("sportzone_access_token", token);
+          }
 
-      logout: () => set({ user: null, isAuthenticated: false }),
+          set({
+            user: user,
+            accessToken: token,
+            isAuthenticated: true,
+          });
+        },
 
-      updateProfile: (data) =>
-        set((state) => ({
-          user: state.user ? { ...state.user, ...data } : null,
-        })),
+        // Xóa thông tin người dùng và token khi đăng xuất
+        logout: function () {
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("sportzone_access_token");
+          }
 
-      updateAddresses: (addresses) =>
-        set((state) => {
-          if (!state.user) return state;
-          const existingProfile: NguoiDung = state.user.nguoiDung ?? {
-            id: `nd-${state.user.id}`,
-            taiKhoanId: state.user.id,
-            hoTen: state.user.hoTen,
-            ngayTao: new Date().toISOString(),
-            ngayCapNhat: new Date().toISOString(),
-          };
-          return {
-            user: {
+          set({
+            user: null,
+            accessToken: null,
+            isAuthenticated: false,
+          });
+        },
+
+        // Cập nhật thông tin hồ sơ
+        updateProfile: function (data: Partial<AuthUser>) {
+          set(function (state) {
+            if (state.user === null) {
+              return { user: null };
+            }
+            const userCapNhat: AuthUser = {
               ...state.user,
-              nguoiDung: {
-                ...existingProfile,
-                diaChi: addresses,
+              ...data,
+            };
+            return { user: userCapNhat };
+          });
+        },
+
+        // Cập nhật sổ địa chỉ
+        updateAddresses: function (addresses: DiaChi[]) {
+          set(function (state) {
+            if (state.user === null) {
+              return state;
+            }
+
+            let hoSoHienTai: NguoiDung;
+            if (state.user.nguoiDung !== undefined) {
+              hoSoHienTai = state.user.nguoiDung;
+            } else {
+              hoSoHienTai = {
+                id: "nd-" + state.user.id,
+                taiKhoanId: state.user.id,
+                hoTen: state.user.hoTen,
+                ngayTao: new Date().toISOString(),
+                ngayCapNhat: new Date().toISOString(),
+              };
+            }
+
+            return {
+              user: {
+                ...state.user,
+                nguoiDung: {
+                  ...hoSoHienTai,
+                  diaChi: addresses,
+                },
               },
-            },
-          };
-        }),
-    }),
+            };
+          });
+        },
+      };
+    },
     {
       name: "sportzone-auth",
+      // Tự động chạy ngay khi trình duyệt nạp dữ liệu từ localStorage lên
+      onRehydrateStorage: function () {
+        return function (state) {
+          if (state !== undefined && state.isAuthenticated === true) {
+            const daHetHan: boolean = kiemTraTokenDaHetHan(state.accessToken);
+            if (daHetHan === true) {
+              // Nếu JWT đã quá 2 tiếng thì tự động đăng xuất ngay lập tức
+              state.logout();
+            }
+          }
+        };
+      },
     }
   )
 );

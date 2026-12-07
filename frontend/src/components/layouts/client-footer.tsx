@@ -7,19 +7,19 @@ const footerLinks = {
     { label: "Tất cả sản phẩm", href: "/products" },
     { label: "Theo dõi đơn hàng", href: "/orders" },
     { label: "Yêu cầu đổi / trả", href: "/returns" },
-    { label: "Góc kiến thức thể thao", href: "/news" },
+    { label: "Tin tức & Khuyến mãi", href: "/news" },
   ],
   "Môn thể thao": [
     { label: "Bóng đá", href: "/sports/bong-da" },
+    { label: "Bóng chuyền", href: "/sports/bong-chuyen" },
+    { label: "Cầu lông", href: "/sports/cau-long" },
     { label: "Chạy bộ", href: "/sports/chay-bo" },
-    { label: "Bơi lội", href: "/sports/boi-loi" },
-    { label: "Gym & Fitness", href: "/sports/gym-fitness" },
   ],
   "Thương hiệu nổi bật": [
     { label: "Nike", href: "/brands/nike" },
     { label: "Adidas", href: "/brands/adidas" },
     { label: "Mizuno", href: "/brands/mizuno" },
-    { label: "Wilson", href: "/brands/wilson" },
+    { label: "Yonex", href: "/brands/yonex" },
   ],
 };
 

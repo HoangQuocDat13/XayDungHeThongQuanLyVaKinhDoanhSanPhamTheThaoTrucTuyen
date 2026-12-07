@@ -1,9 +1,26 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { ProductListing } from "@/features/catalog/components/product-listing";
-import { mockSanPham } from "@/features/catalog/data/mock";
+import { ProductListing } from "@/features/product/components/product-listing";
+import { layDanhSachSanPhamCongKhaiApi } from "@/features/product/services/products.service";
+import type { SanPham } from "@/types";
 
 export default function ProductsPage() {
-  const visibleProducts = mockSanPham.filter((product) => product.anHien);
+  const [products, setProducts] = useState<SanPham[]>([]);
+
+  useEffect(function () {
+    async function taiSanPham() {
+      try {
+        const duLieu = await layDanhSachSanPhamCongKhaiApi();
+        setProducts(duLieu);
+      } catch (error) {
+        console.error("Không thể tải danh sách sản phẩm:", error);
+      }
+    }
+
+    taiSanPham();
+  }, []);
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
@@ -19,12 +36,8 @@ export default function ProductsPage() {
       </p>
 
       <div className="mt-8">
-        <ProductListing products={visibleProducts} />
+        <ProductListing products={products} />
       </div>
-
-      <p className="mt-8 text-center text-xs text-slate-500">
-        Dữ liệu sản phẩm hiện là dữ liệu mẫu phục vụ giao diện, chưa kết nối API máy chủ.
-      </p>
     </section>
   );
 }

@@ -3,6 +3,8 @@ import { Inter } from "next/font/google";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
+import { NavigationProgress } from "@/components/ui/navigation-progress";
+import { GoogleAuthProviderWrapper } from "@/features/auth/components/google-auth-provider";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -17,13 +19,7 @@ export const metadata: Metadata = {
     template: "%s | SportZone",
   },
   description:
-    "Mua sắm sản phẩm thể thao chính hãng: giày, quần áo, dụng cụ thể thao từ Nike, Adidas, Mizuno và hàng trăm thương hiệu khác. Giao hàng toàn quốc, đổi trả dễ dàng.",
-  keywords: ["thể thao", "mua sắm thể thao", "giày thể thao", "quần áo thể thao", "SportZone"],
-  openGraph: {
-    type: "website",
-    locale: "vi_VN",
-    siteName: "SportZone",
-  },
+    "Mua sắm sản phẩm thể thao chính hãng: giày, quần áo, dụng cụ thể thao từ Nike, Adidas, Mizuno và hàng trăm thương hiệu khác.",
 };
 
 export default function RootLayout({
@@ -34,7 +30,10 @@ export default function RootLayout({
   return (
     <html lang="vi" className={inter.variable}>
       <body className="antialiased">
-        {children}
+        <NavigationProgress />
+        <GoogleAuthProviderWrapper>
+          {children}
+        </GoogleAuthProviderWrapper>
         <ToastContainer
           position="top-right"
           autoClose={3500}

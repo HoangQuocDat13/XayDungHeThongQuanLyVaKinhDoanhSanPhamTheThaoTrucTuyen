@@ -28,7 +28,6 @@ enum GioiTinh {
 model TaiKhoan {
   id                String             @id @default(uuid())
   email             String             @unique
-  tenDangNhap       String?            @unique // Cho phép đăng nhập bằng tên đăng nhập hoặc email
   matKhau           String?            // NULL nếu người dùng đăng ký bằng Google
   phuongThuc        PhuongThucDangNhap @default(HE_THONG)
   vaiTro            VaiTro             @default(KHACH_HANG)
@@ -72,6 +71,7 @@ model NguoiDung {
   // Khi là NHÂN VIÊN / QUẢN TRỊ VIÊN
   doiTraDaXuLy     YeuCauDoiTra[]        @relation("NhanVienXuLyDoiTra")
   lichSuCapNhatDon LichSuTrangThaiDon[]
+  lichSuTonKho     LichSuTonKho[]
   tinTuc           TinTuc[]
 
   @@map("nguoi_dung")
@@ -86,6 +86,9 @@ model DiaChi {
   phuong       String    // Phường/Xã
   quan         String    // Quận/Huyện
   thanhPho     String    // Tỉnh/Thành phố
+  maTinhGhn    Int?      // ProvinceID chuẩn của GHN
+  maQuanGhn    Int?      // DistrictID chuẩn của GHN
+  maPhuongGhn  String?   // WardCode chuẩn của GHN
   macDinh      Boolean   @default(false)
 
   nguoiDung    NguoiDung @relation(fields: [nguoiDungId], references: [id], onDelete: Cascade)
@@ -107,32 +110,52 @@ model ThuongHieu {
 
 model MonTheThao {
   id           String    @id @default(uuid())
-  ten          String    @unique // Bóng đá, Bơi lội, Chạy bộ...
+  ten          String    @unique // Bóng đá, Bóng chuyền, Cầu lông, Chạy bộ
   duongDanNgan String    @unique // Slug đường dẫn thân thiện
   sanPham      SanPham[]
 
   @@map("mon_the_thao")
 }
 
+enum LoaiSanPham {
+  GIAY     // Giày thể thao chuyên dụng (Bóng đá, Bóng chuyền, Cầu lông, Chạy bộ)
+  QUAN_AO  // Quần áo / Trang phục thi đấu & tập luyện
+  DUNG_CU  // Dụng cụ thi đấu (Bóng đá, Bóng chuyền, Vợt cầu lông, Quả cầu...)
+  PHU_KIEN // Tất / Vớ, Bó gối, Bọc ống đồng, Găng tay thủ môn, Túi, Băng cuốn...
+}
+
 model SanPham {
-  id           String   @id @default(uuid())
+  id           String      @id @default(uuid())
   ten          String
-  duongDanNgan String   @unique // Slug đường dẫn thân thiện
-  moTa         String   @db.Text
-  anhDaiDien   String?  // Link ảnh đại diện từ Cloudinary
+  duongDanNgan String      @unique // Slug đường dẫn thân thiện
+  moTa         String      @db.Text
+  anhDaiDien   String?     // Link ảnh đại diện từ Cloudinary
+  loaiSanPham  LoaiSanPham @default(GIAY) // Phân loại: Giày, Quần áo, Dụng cụ, Tất & Phụ kiện
   monTheThaoId String
   thuongHieuId String
-  anHien       Boolean  @default(false) // Ẩn/Hiện sản phẩm
-  ngayTao      DateTime @default(now())
-  ngayCapNhat  DateTime @updatedAt
+  anHien       Boolean     @default(false) // Ẩn/Hiện sản phẩm
+  ngayTao      DateTime    @default(now())
+  ngayCapNhat  DateTime    @updatedAt
 
   monTheThao   MonTheThao          @relation(fields: [monTheThaoId], references: [id])
   thuongHieu   ThuongHieu          @relation(fields: [thuongHieuId], references: [id])
+  hinhAnh      HinhAnhSanPham[]
   bienThe      BienTheSanPham[]
   khuyenMai    KhuyenMaiSanPham[]
   danhGia      DanhGia[]
 
   @@map("san_pham")
+}
+
+model HinhAnhSanPham {
+  id        String  @id @default(uuid())
+  sanPhamId String
+  duongDan  String
+  thuTu     Int     @default(1)
+
+  sanPham   SanPham @relation(fields: [sanPhamId], references: [id], onDelete: Cascade)
+
+  @@map("hinh_anh_san_pham")
 }
 
 model BienTheSanPham {
@@ -147,13 +170,39 @@ model BienTheSanPham {
 
   sanPham    SanPham @relation(fields: [sanPhamId], references: [id], onDelete: Cascade)
 
-  chiTietDon ChiTietDonHang[]
-  gioHang    GioHang[]
-  doiTraTu   ChiTietDoiTra[] @relation("BienTheCanDoiTra")
-  doiTraSang ChiTietDoiTra[] @relation("BienTheDoiSang")
+  chiTietDon   ChiTietDonHang[]
+  gioHang      GioHang[]
+  doiTraTu     ChiTietDoiTra[] @relation("BienTheCanDoiTra")
+  doiTraSang   ChiTietDoiTra[] @relation("BienTheDoiSang")
+  lichSuTonKho LichSuTonKho[]
 
   @@unique([sanPhamId, kichCo, mauSac])
   @@map("bien_the_san_pham")
+}
+
+enum LoaiBienDongKho {
+  NHAP_KHO   // Nhập thêm hàng mới vào kho
+  XUAT_BAN   // Trừ kho khi khách đặt hàng
+  HOAN_HUY   // Cộng lại kho khi hủy đơn hàng
+  DOI_TRA    // Biến động kho khi hoàn tất đổi/trả hàng
+  DIEU_CHINH // Nhân viên kiểm kê / điều chỉnh tồn kho
+}
+
+model LichSuTonKho {
+  id             String          @id @default(uuid())
+  bienTheId      String
+  loai           LoaiBienDongKho
+  soLuongThayDoi Int             // Số dương (+) khi cộng kho, số âm (-) khi trừ kho
+  tonSauKhiDoi   Int             // Số lượng tồn kho ngay sau khi thay đổi
+  donHangId      String?
+  ghiChu         String?
+  nhanVienId     String?
+  thoiDiem       DateTime        @default(now())
+
+  bienThe        BienTheSanPham  @relation(fields: [bienTheId], references: [id], onDelete: Cascade)
+  nhanVien       NguoiDung?      @relation(fields: [nhanVienId], references: [id], onDelete: SetNull)
+
+  @@map("lich_su_ton_kho")
 }
 
 // ==========================================
@@ -168,17 +217,20 @@ enum LoaiKhuyenMai {
 // - Không có maGiamGia: chương trình giảm giá tự áp dụng cho các sản phẩm trong KhuyenMaiSanPham
 // - Không có sản phẩm áp dụng + có mã: áp dụng cho cả đơn hàng
 model KhuyenMai {
-  id             String        @id @default(uuid())
-  ten            String
-  maGiamGia      String?       @unique
-  loai           LoaiKhuyenMai
-  giaTri         Decimal       @db.Decimal(12, 0)
-  thoiGianBatDau DateTime
-  thoiGianKetThuc DateTime
-  kichHoat       Boolean       @default(true) // Tắt khuyến mãi mà không cần xóa
+  id                 String        @id @default(uuid())
+  ten                String
+  maGiamGia          String?       @unique
+  loai               LoaiKhuyenMai
+  giaTri             Decimal       @db.Decimal(12, 0)
+  giaTriDonToiThieu  Decimal?      @db.Decimal(12, 0) // Giá trị đơn hàng tối thiểu để áp dụng mã
+  giamToiDa          Decimal?      @db.Decimal(12, 0) // Mức giảm tối đa (VND) khi giảm theo phần trăm
+  soLuotToiDa        Int?                             // Giới hạn tổng số lượt sử dụng (NULL = không giới hạn)
+  thoiGianBatDau     DateTime
+  thoiGianKetThuc    DateTime
+  kichHoat           Boolean       @default(true) // Tắt khuyến mãi mà không cần xóa
 
-  sanPham        KhuyenMaiSanPham[]
-  donHang        DonHang[]
+  sanPham            KhuyenMaiSanPham[]
+  donHang            DonHang[]
 
   @@map("khuyen_mai")
 }
@@ -228,11 +280,17 @@ model DonHang {
   tenNguoiNhan     String
   soDienThoaiNhan  String
   diaChiGiaoHang   String
+  maQuanGhn        Int?         // DistrictID giao hàng trên GHN
+  maPhuongGhn      String?      // WardCode giao hàng trên GHN
+  donViVanChuyen   String?      // Đơn vị vận chuyển (VD: GHN)
+  maVanDon         String?      // Mã vận đơn trả về từ GHN Sandbox
+  trangThaiVanChuyen String?    // Trạng thái vận chuyển chi tiết từ GHN
 
   tongTien         Decimal      @db.Decimal(12, 0) // Tổng tiền hàng
   giamGia          Decimal      @default(0) @db.Decimal(12, 0)
   phiVanChuyen     Decimal      @default(0) @db.Decimal(12, 0)
   thanhTien        Decimal      @db.Decimal(12, 0) // Số tiền khách phải trả
+  laDonDoiHang     Boolean      @default(false)    // Đánh dấu đơn gửi bù từ yêu cầu đổi hàng (0đ)
   trangThai        TrangThaiDon @default(CHO_XAC_NHAN)
   ngayTao          DateTime     @default(now())
   ngayCapNhat      DateTime     @updatedAt
@@ -242,6 +300,7 @@ model DonHang {
   chiTiet          ChiTietDonHang[]
   lichSu           LichSuTrangThaiDon[]
   yeuCauDoiTra     YeuCauDoiTra?
+  yeuCauDoiTraGoc  YeuCauDoiTra[] @relation("DonHangDoiMoi")
   thanhToan        ThanhToan?
 
   @@map("don_hang")
@@ -329,10 +388,19 @@ model YeuCauDoiTra {
   minhChung       String          @db.Text // Link ảnh/video minh chứng từ Cloudinary
   trangThai       TrangThaiDoiTra @default(CHO_DUYET)
   ghiChu          String?         // Phản hồi từ nhân viên
+  soTienHoan      Decimal?        @db.Decimal(12, 0) // Số tiền hoàn thực tế cho các sản phẩm trả hàng
+  daNhapLaiKho    Boolean         @default(true)     // Hàng hoàn còn nguyên vẹn để nhập lại kho bán hay không
+  tenNganHang     String?                            // Tên ngân hàng nhận tiền hoàn (khi trả hàng)
+  soTaiKhoan      String?                            // Số tài khoản nhận tiền hoàn
+  chuTaiKhoan     String?                            // Tên chủ tài khoản nhận tiền hoàn
+  maVanDonThuHoi  String?                            // Mã vận đơn GHN chiều ngược (Khách -> Kho)
+  trangThaiThuHoi String?                            // Trạng thái vận chuyển chiều thu hồi từ GHN
+  donHangDoiId    String?                            // ID đơn hàng đổi mới (0đ) tạo sau khi kiểm hàng OK
   ngayTao         DateTime        @default(now())
   ngayCapNhat     DateTime        @updatedAt
 
   donHang         DonHang         @relation(fields: [donHangId], references: [id])
+  donHangDoi      DonHang?        @relation("DonHangDoiMoi", fields: [donHangDoiId], references: [id], onDelete: SetNull)
   nguoiDung       NguoiDung       @relation("KhachYeuCauDoiTra", fields: [nguoiDungId], references: [id])
   nhanVienXuLy    NguoiDung?      @relation("NhanVienXuLyDoiTra", fields: [nhanVienXuLyId], references: [id], onDelete: SetNull)
   chiTiet         ChiTietDoiTra[]

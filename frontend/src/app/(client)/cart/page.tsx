@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Minus,
@@ -18,46 +18,102 @@ import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useAuthStore } from "@/features/auth/store/auth-store";
 import { useCartStore } from "@/features/cart/store/cart-store";
-import { calculateCouponDiscount, formatVND } from "@/lib/utils";
-
-const SHIPPING_FEE = 30_000;
-const FREE_SHIPPING_THRESHOLD = 1_000_000;
+import { kiemTraMaGiamGiaApi } from "@/features/promotions/services/promotions.service";
+import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
+import { formatVND, isConfiguredImageHost } from "@/lib/utils";
 
 export default function CartPage() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const items = useCartStore((state) => state.items);
   const couponCode = useCartStore((state) => state.couponCode);
   const setCouponCode = useCartStore((state) => state.setCouponCode);
   const removeItem = useCartStore((state) => state.removeItem);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const clearCart = useCartStore((state) => state.clearCart);
+  const fetchServerCart = useCartStore((state) => state.fetchServerCart);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchServerCart();
+    }
+  }, [isAuthenticated, fetchServerCart]);
 
   const [couponInput, setCouponInput] = useState(couponCode ?? "");
+  const [discount, setDiscount] = useState<number>(0);
+  const [dangKiemTraMa, setDangKiemTraMa] = useState<boolean>(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const subtotal = items.reduce((sum, item) => sum + item.gia * item.soLuong, 0);
-  const discount = calculateCouponDiscount(couponCode, subtotal);
-  const shipping =
-    subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
-  const total = Math.max(0, subtotal + shipping - discount);
-  const amountForFreeShip = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const total = Math.max(0, subtotal - discount);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  useEffect(() => {
+    setCouponInput(couponCode ?? "");
+    if (!couponCode || subtotal <= 0) {
+      setDiscount(0);
+      return;
+    }
+
+    let daHuy = false;
+    async function dongBoMaGiamGia() {
+      try {
+        const ketQua = await kiemTraMaGiamGiaApi(
+          couponCode!,
+          subtotal,
+          items.map((i) => ({
+            sanPhamId: i.sanPhamId,
+            gia: i.gia,
+            soLuong: i.soLuong,
+          }))
+        );
+        if (!daHuy) {
+          setDiscount(ketQua.soTienGiam);
+        }
+      } catch {
+        if (!daHuy) {
+          setCouponCode(null);
+          setDiscount(0);
+        }
+      }
+    }
+    dongBoMaGiamGia();
+    return () => {
+      daHuy = true;
+    };
+  }, [couponCode, subtotal, items, setCouponCode]);
+
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalized = couponInput.trim().toUpperCase();
     if (!normalized) {
       toast.error("Vui lòng nhập mã giảm giá.");
       return;
     }
-    const computed = calculateCouponDiscount(normalized, subtotal);
-    if (computed <= 0) {
-      toast.error(
-        "Mã giảm giá chưa hợp lệ. Hãy thử: SPORTZONE10, NEWBIE50 hoặc FLASH1111."
+
+    setDangKiemTraMa(true);
+    try {
+      const ketQua = await kiemTraMaGiamGiaApi(
+        normalized,
+        subtotal,
+        items.map((i) => ({
+          sanPhamId: i.sanPhamId,
+          gia: i.gia,
+          soLuong: i.soLuong,
+        }))
       );
-      return;
+      setCouponCode(ketQua.maGiamGia);
+      setDiscount(ketQua.soTienGiam);
+      toast.success(
+        `${ketQua.thongBao}: giảm ${formatVND(ketQua.soTienGiam)}.`
+      );
+    } catch (error) {
+      setCouponCode(null);
+      setDiscount(0);
+      toast.error(layThongBaoLoiTuBackend(error));
+    } finally {
+      setDangKiemTraMa(false);
     }
-    setCouponCode(normalized);
-    toast.success(`Áp dụng mã ${normalized} thành công: giảm ${formatVND(computed)}.`);
   };
 
   return (
@@ -106,23 +162,13 @@ export default function CartPage() {
         <div className="mt-8 grid gap-8 lg:grid-cols-12">
           {/* Items Column */}
           <div className="lg:col-span-8 space-y-4">
-            {/* Free shipping banner */}
+            {/* Shipping policy banner */}
             <div className="flex items-center gap-3 rounded-2xl border border-teal-200/80 bg-primary-50/70 p-4 text-sm text-slate-800">
               <Truck size={20} className="shrink-0 text-primary" aria-hidden="true" />
               <div className="flex-1 min-w-0">
-                {amountForFreeShip > 0 ? (
-                  <p>
-                    Mua thêm{" "}
-                    <strong className="text-primary">
-                      {formatVND(amountForFreeShip)}
-                    </strong>{" "}
-                    để được <strong>miễn phí vận chuyển</strong> toàn quốc.
-                  </p>
-                ) : (
-                  <p className="font-medium text-primary-dark">
-                    Đơn hàng của bạn đã đủ điều kiện miễn phí vận chuyển!
-                  </p>
-                )}
+                <p>
+                  Phí vận chuyển (<strong>15.000 ₫ – 40.000 ₫</strong>) sẽ được tính tự động theo khoảng cách đường bộ (km) từ kho Quận 8 tới địa chỉ nhận hàng ở bước Thanh toán.
+                </p>
               </div>
             </div>
 
@@ -141,6 +187,7 @@ export default function CartPage() {
                       alt={item.tenSanPham}
                       fill
                       sizes="96px"
+                      unoptimized={!isConfiguredImageHost(item.anhUrl)}
                       className="object-cover"
                     />
                   )}
@@ -226,7 +273,9 @@ export default function CartPage() {
             ))}
 
             <p className="text-xs text-slate-500">
-              Giỏ hàng đang lưu trên trình duyệt của bạn (chưa đồng bộ máy chủ).
+              {isAuthenticated
+                ? "Giỏ hàng đang được đồng bộ trực tiếp với tài khoản của bạn trên hệ thống."
+                : "Giỏ hàng đang lưu tạm trên trình duyệt và sẽ tự động đồng bộ vào tài khoản khi bạn đăng nhập."}
             </p>
           </div>
 
@@ -247,7 +296,12 @@ export default function CartPage() {
                 placeholder="Nhập mã khuyến mãi..."
                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
               />
-              <Button type="submit" variant="outline" size="md">
+              <Button
+                type="submit"
+                variant="outline"
+                size="md"
+                loading={dangKiemTraMa}
+              >
                 Áp dụng
               </Button>
             </form>
@@ -263,6 +317,7 @@ export default function CartPage() {
                   onClick={() => {
                     setCouponCode(null);
                     setCouponInput("");
+                    setDiscount(0);
                   }}
                   aria-label="Gỡ mã giảm giá"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-teal-100"
@@ -272,8 +327,7 @@ export default function CartPage() {
               </div>
             ) : (
               <p className="mt-2 text-xs text-slate-600">
-                Mã mẫu: <strong className="font-mono">SPORTZONE10</strong>,{" "}
-                <strong className="font-mono">NEWBIE50</strong>
+                Nhập mã khuyến mãi đang hiệu lực của cửa hàng để nhận ưu đãi.
               </p>
             )}
 
@@ -286,8 +340,8 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between gap-4 text-slate-600">
                 <span>Phí vận chuyển</span>
-                <span className="font-medium text-slate-900">
-                  {shipping === 0 ? "Miễn phí" : formatVND(shipping)}
+                <span className="text-xs font-medium text-slate-600">
+                  Tính theo km ở bước sau
                 </span>
               </div>
               {discount > 0 && (
@@ -297,7 +351,7 @@ export default function CartPage() {
                 </div>
               )}
               <div className="flex justify-between gap-4 border-t border-slate-100 pt-4 text-base font-bold text-slate-900">
-                <span>Thành tiền</span>
+                <span>Tạm tính (chưa gồm ship)</span>
                 <span className="text-primary text-lg">{formatVND(total)}</span>
               </div>
             </div>

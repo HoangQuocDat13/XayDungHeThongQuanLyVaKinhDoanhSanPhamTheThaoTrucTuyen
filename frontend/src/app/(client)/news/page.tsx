@@ -1,28 +1,54 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ArrowRight, Newspaper } from "lucide-react";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
-import { mockTinTuc } from "@/features/news/data/mock";
-import { formatDate } from "@/lib/utils";
+import { layDanhSachTinTucApi } from "@/features/news/services/news.service";
+import { formatDate, isConfiguredImageHost } from "@/lib/utils";
+import type { TinTuc } from "@/types";
 
 export default function NewsPage() {
+  const [articles, setArticles] = useState<TinTuc[]>([]);
+  const [dangTai, setDangTai] = useState<boolean>(true);
+
+  useEffect(() => {
+    async function taiTinTuc() {
+      setDangTai(true);
+      try {
+        const duLieu = await layDanhSachTinTucApi();
+        setArticles(duLieu);
+      } catch (error) {
+        console.error("Không thể tải danh sách bài viết:", error);
+      } finally {
+        setDangTai(false);
+      }
+    }
+    taiTinTuc();
+  }, []);
+
   return (
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <Breadcrumb items={[{ label: "Tin tức" }]} className="mb-4" />
       <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-        Cẩm nang vận động
+        Thông báo từ SportZone
       </p>
       <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-        Tin tức & kiến thức thể thao
+        Tin tức cửa hàng, khuyến mãi &amp; sản phẩm sắp ra mắt
       </h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-        Mẹo luyện tập an toàn, hướng dẫn chọn trang bị phù hợp và dinh dưỡng thể thao mỗi tuần.
+        Cập nhật nhanh các chương trình ưu đãi sắp diễn ra, bộ sưu tập thể thao chuẩn bị mở bán và thông báo chính thức từ hệ thống cửa hàng SportZone.
       </p>
 
-      {mockTinTuc.length > 0 ? (
+      {dangTai ? (
+        <div className="mt-8 rounded-2xl border border-slate-200/80 bg-white p-12 text-center text-sm text-slate-600">
+          Đang tải danh sách bài viết...
+        </div>
+      ) : articles.length > 0 ? (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {mockTinTuc.map((article) => (
+          {articles.map((article) => (
             <article
               key={article.id}
               className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
@@ -37,6 +63,7 @@ export default function NewsPage() {
                     alt={article.tieuDe}
                     fill
                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    unoptimized={!isConfiguredImageHost(article.anhBia)}
                     className="object-cover transition duration-300 group-hover:scale-105"
                   />
                 )}
@@ -72,15 +99,11 @@ export default function NewsPage() {
         <div className="mt-8">
           <EmptyState
             icon={Newspaper}
-            title="Chưa có bài viết nào"
-            description="Các bài viết chia sẻ kinh nghiệm thể thao sẽ sớm được cập nhật tại đây."
+            title="Chưa có thông báo nào"
+            description="Các tin tức cửa hàng, sản phẩm sắp ra mắt và chương trình khuyến mãi sẽ sớm được cập nhật tại đây."
           />
         </div>
       )}
-
-      <p className="mt-8 text-center text-xs text-slate-500">
-        Bài viết đang hiển thị từ dữ liệu mẫu minh họa, chưa kết nối API.
-      </p>
     </section>
   );
 }

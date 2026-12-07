@@ -24,6 +24,13 @@ export type TrangThaiDoiTra =
   | "DANG_XU_LY"
   | "HOAN_TAT";
 export type LoaiDoiTra = "DOI_HANG" | "TRA_HANG";
+export type LoaiSanPham = "GIAY" | "QUAN_AO" | "DUNG_CU" | "PHU_KIEN";
+export type LoaiBienDongKho =
+  | "NHAP_KHO"
+  | "XUAT_BAN"
+  | "HOAN_HUY"
+  | "DOI_TRA"
+  | "DIEU_CHINH";
 
 // ============================================================
 // AUTHENTICATION & USER
@@ -32,7 +39,6 @@ export type LoaiDoiTra = "DOI_HANG" | "TRA_HANG";
 export interface TaiKhoan {
   id: string;
   email: string;
-  tenDangNhap?: string | null;
   phuongThuc: PhuongThucDangNhap;
   vaiTro: VaiTro;
   trangThai: boolean; // true = active, false = locked
@@ -65,6 +71,9 @@ export interface DiaChi {
   phuong: string;
   quan: string;
   thanhPho: string;
+  maTinhGhn?: number | null;
+  maQuanGhn?: number | null;
+  maPhuongGhn?: string | null;
   macDinh: boolean;
 }
 
@@ -93,9 +102,31 @@ export interface BienTheSanPham {
   kichCo: string;
   mauSac: string;
   gia: number;
+  giaSauGiam?: number;
   soLuongTon: number;
   anhBienThe?: string | null;
   sanPham?: SanPham;
+}
+
+export interface LichSuTonKho {
+  id: string;
+  bienTheId: string;
+  loai: LoaiBienDongKho;
+  soLuongThayDoi: number;
+  tonSauKhiDoi: number;
+  donHangId?: string | null;
+  ghiChu?: string | null;
+  nhanVienId?: string | null;
+  thoiDiem: string;
+  bienThe?: BienTheSanPham & { sanPham?: SanPham };
+  nhanVien?: NguoiDung;
+}
+
+export interface HinhAnhSanPham {
+  id: string;
+  sanPhamId: string;
+  duongDan: string;
+  thuTu: number;
 }
 
 export interface SanPham {
@@ -104,6 +135,7 @@ export interface SanPham {
   duongDanNgan: string;
   moTa: string;
   anhDaiDien?: string | null;
+  loaiSanPham?: LoaiSanPham;
   monTheThaoId: string;
   thuongHieuId: string;
   anHien: boolean;
@@ -111,6 +143,7 @@ export interface SanPham {
   ngayCapNhat: string;
   monTheThao?: MonTheThao;
   thuongHieu?: ThuongHieu;
+  hinhAnh?: HinhAnhSanPham[];
   bienThe?: BienTheSanPham[];
   danhGia?: DanhGia[];
   khuyenMai?: KhuyenMaiSanPham[];
@@ -132,6 +165,9 @@ export interface KhuyenMai {
   maGiamGia?: string | null;
   loai: LoaiKhuyenMai;
   giaTri: number;
+  giaTriDonToiThieu?: number | null;
+  giamToiDa?: number | null;
+  soLuotToiDa?: number | null;
   thoiGianBatDau: string;
   thoiGianKetThuc: string;
   kichHoat: boolean;
@@ -203,10 +239,16 @@ export interface DonHang {
   tenNguoiNhan: string;
   soDienThoaiNhan: string;
   diaChiGiaoHang: string;
+  maQuanGhn?: number | null;
+  maPhuongGhn?: string | null;
+  donViVanChuyen?: string | null;
+  maVanDon?: string | null;
+  trangThaiVanChuyen?: string | null;
   tongTien: number;
   giamGia: number;
   phiVanChuyen: number;
   thanhTien: number;
+  laDonDoiHang?: boolean;
   trangThai: TrangThaiDon;
   ngayTao: string;
   ngayCapNhat: string;
@@ -258,6 +300,15 @@ export interface YeuCauDoiTra {
   minhChung: string; // comma-separated URLs
   trangThai: TrangThaiDoiTra;
   ghiChu?: string | null;
+  soTienHoan?: number | null;
+  daNhapLaiKho?: boolean;
+  tenNganHang?: string | null;
+  soTaiKhoan?: string | null;
+  chuTaiKhoan?: string | null;
+  maVanDonThuHoi?: string | null;
+  trangThaiThuHoi?: string | null;
+  donHangDoiId?: string | null;
+  donHangDoi?: DonHang | null;
   ngayTao: string;
   ngayCapNhat: string;
   donHang?: DonHang;

@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Clock,
   CreditCard,
   Pencil,
+  RefreshCw,
   RotateCcw,
 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -19,7 +20,12 @@ import {
   AdminDataTable,
   type AdminTableRow,
 } from "@/components/admin/data-table";
-import { mockDonHang } from "@/features/order/data/mock";
+import {
+  capNhatThanhToanAdminApi,
+  layDanhSachThanhToanAdminApi,
+  type BanGhiThanhToanAdmin,
+} from "@/features/payment/services/payments.service";
+import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
 import {
   formatDateTime,
   formatVND,
@@ -27,154 +33,214 @@ import {
   getTrangThaiThanhToanLabel,
   getTrangThaiThanhToanVariant,
 } from "@/lib/utils";
-import type {
-  DonHang,
-  PhuongThucThanhToan,
-  ThanhToan,
-  TrangThaiThanhToan,
-} from "@/types";
-
-interface PaymentRecord extends ThanhToan {
-  order: DonHang;
-}
-
-const initialPayments: PaymentRecord[] = mockDonHang
-  .filter((order): order is DonHang & { thanhToan: ThanhToan } =>
-    Boolean(order.thanhToan)
-  )
-  .map((order) => ({
-    ...order.thanhToan,
-    order,
-  }));
+import type { PhuongThucThanhToan, TrangThaiThanhToan } from "@/types";
 
 export default function AdminPaymentsPage() {
-  const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
-  const [methodFilter, setMethodFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [payments, setPayments] = useState<BanGhiThanhToanAdmin[]>([]);
+  const [dangTaiDuLieu, setDangTaiDuLieu] = useState<boolean>(true);
+  const [dangLuu, setDangLuu] = useState<boolean>(false);
 
-  const [editingPayment, setEditingPayment] = useState<PaymentRecord | null>(
-    null
-  );
+  const [methodFilter, setMethodFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+
+  const [editingPayment, setEditingPayment] =
+    useState<BanGhiThanhToanAdmin | null>(null);
   const [trangThai, setTrangThai] =
     useState<TrangThaiThanhToan>("DA_THANH_TOAN");
-  const [maGiaoDich, setMaGiaoDich] = useState("");
+  const [maGiaoDich, setMaGiaoDich] = useState<string>("");
 
-  const openModal = (payment: PaymentRecord) => {
+  async function taiDanhSachThanhToan() {
+    setDangTaiDuLieu(true);
+    try {
+      const dsThanhToan = await layDanhSachThanhToanAdminApi();
+      setPayments(dsThanhToan);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangTaiDuLieu(false);
+    }
+  }
+
+  useEffect(function () {
+    taiDanhSachThanhToan();
+  }, []);
+
+  function openModal(payment: BanGhiThanhToanAdmin) {
     setEditingPayment(payment);
     setTrangThai(payment.trangThai);
-    setMaGiaoDich(payment.maGiaoDich ?? "");
-  };
+    if (payment.maGiaoDich !== undefined && payment.maGiaoDich !== null) {
+      setMaGiaoDich(payment.maGiaoDich);
+    } else {
+      setMaGiaoDich("");
+    }
+  }
 
-  const handleSave = (event: React.FormEvent) => {
+  async function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (!editingPayment) return;
+    if (editingPayment === null) {
+      return;
+    }
 
-    const now = new Date().toISOString();
-    setPayments((prev) =>
-      prev.map((item) =>
-        item.id === editingPayment.id
-          ? {
-              ...item,
-              trangThai,
-              maGiaoDich: maGiaoDich.trim() || null,
-              ngayThanhToan:
-                trangThai === "DA_THANH_TOAN"
-                  ? item.ngayThanhToan ?? now
-                  : item.ngayThanhToan,
+    setDangLuu(true);
+    try {
+      const ketQua = await capNhatThanhToanAdminApi(editingPayment.id, {
+        trangThai: trangThai,
+        maGiaoDich: maGiaoDich.trim(),
+      });
+
+      const donDaCapNhat = ketQua.duLieu;
+      if (donDaCapNhat.thanhToan !== undefined) {
+        const banGhiMoi: BanGhiThanhToanAdmin = {
+          ...donDaCapNhat.thanhToan,
+          order: donDaCapNhat,
+        };
+
+        setPayments(function (danhSachCu) {
+          const danhSachMoi: BanGhiThanhToanAdmin[] = [];
+          for (let i = 0; i < danhSachCu.length; i = i + 1) {
+            if (danhSachCu[i].id === editingPayment.id) {
+              danhSachMoi.push(banGhiMoi);
+            } else {
+              danhSachMoi.push(danhSachCu[i]);
             }
-          : item
-      )
-    );
-    toast.success(
-      `Đã cập nhật thanh toán đơn ${editingPayment.order.maDonHang} (xem trước).`
-    );
-    setEditingPayment(null);
-  };
-
-  const summary = useMemo(() => {
-    return payments.reduce(
-      (acc, p) => {
-        if (p.trangThai === "DA_THANH_TOAN") acc.paid += p.soTien;
-        else if (p.trangThai === "CHUA_THANH_TOAN") acc.pending += p.soTien;
-        else if (p.trangThai === "HOAN_TIEN") acc.refunded += p.soTien;
-        return acc;
-      },
-      { paid: 0, pending: 0, refunded: 0 }
-    );
-  }, [payments]);
-
-  const filteredPayments = useMemo(() => {
-    return payments.filter((item) => {
-      if (methodFilter !== "ALL" && item.phuongThuc !== methodFilter) {
-        return false;
+          }
+          return danhSachMoi;
+        });
       }
-      if (statusFilter !== "ALL" && item.trangThai !== statusFilter) {
-        return false;
+
+      toast.success(ketQua.thongBao);
+      setEditingPayment(null);
+    } catch (error) {
+      const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangLuu(false);
+    }
+  }
+
+  const summary = useMemo(
+    function () {
+      let paid: number = 0;
+      let pending: number = 0;
+      let refunded: number = 0;
+
+      for (let i = 0; i < payments.length; i = i + 1) {
+        const p = payments[i];
+        if (p.trangThai === "DA_THANH_TOAN") {
+          paid = paid + p.soTien;
+        } else if (
+          p.trangThai === "CHUA_THANH_TOAN" &&
+          p.order.trangThai !== "DA_HUY"
+        ) {
+          pending = pending + p.soTien;
+        } else if (p.trangThai === "HOAN_TIEN") {
+          refunded = refunded + p.soTien;
+        }
       }
-      return true;
-    });
-  }, [payments, methodFilter, statusFilter]);
+
+      return { paid: paid, pending: pending, refunded: refunded };
+    },
+    [payments]
+  );
+
+  const filteredPayments = useMemo(
+    function () {
+      const ketQua: BanGhiThanhToanAdmin[] = [];
+      for (let i = 0; i < payments.length; i = i + 1) {
+        const item = payments[i];
+        if (methodFilter !== "ALL" && item.phuongThuc !== methodFilter) {
+          continue;
+        }
+        if (statusFilter !== "ALL" && item.trangThai !== statusFilter) {
+          continue;
+        }
+        ketQua.push(item);
+      }
+      return ketQua;
+    },
+    [payments, methodFilter, statusFilter]
+  );
 
   const rows = useMemo<AdminTableRow[]>(
-    () =>
-      filteredPayments.map((payment) => ({
-        id: payment.id,
-        searchable: `${payment.order.maDonHang} ${payment.order.tenNguoiNhan} ${
-          payment.maGiaoDich ?? ""
-        } ${getPhuongThucThanhToanLabel(payment.phuongThuc)}`,
-        cells: [
-          <span key="order" className="font-semibold text-primary">
-            {payment.order.maDonHang}
-          </span>,
-          <div key="customer">
-            <p className="font-medium text-slate-900">
-              {payment.order.tenNguoiNhan}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              {payment.order.soDienThoaiNhan}
-            </p>
-          </div>,
-          <span key="amount" className="font-bold text-slate-900">
-            {formatVND(payment.soTien)}
-          </span>,
-          <span
-            key="method"
-            className="inline-flex items-center gap-2 text-slate-700"
-          >
-            <CreditCard
-              size={15}
-              className="shrink-0 text-slate-500"
-              aria-hidden="true"
-            />
-            {getPhuongThucThanhToanLabel(payment.phuongThuc)}
-          </span>,
-          <Badge
-            key="status"
-            variant={getTrangThaiThanhToanVariant(payment.trangThai)}
-            dot
-          >
-            {getTrangThaiThanhToanLabel(payment.trangThai)}
-          </Badge>,
-          <span
-            key="tx"
-            className="font-mono text-xs font-medium text-slate-700"
-          >
-            {payment.maGiaoDich || "—"}
-          </span>,
-          <span key="time" className="text-slate-700">
-            {formatDateTime(payment.ngayThanhToan ?? payment.ngayTao)}
-          </span>,
-          <Button
-            key="action"
-            size="xs"
-            variant="secondary"
-            leftIcon={<Pencil size={13} />}
-            onClick={() => openModal(payment)}
-          >
-            Đối soát
-          </Button>,
-        ],
-      })),
+    function () {
+      const danhSachHang: AdminTableRow[] = [];
+      for (let i = 0; i < filteredPayments.length; i = i + 1) {
+        const payment = filteredPayments[i];
+        danhSachHang.push({
+          id: payment.id,
+          searchable:
+            payment.order.maDonHang +
+            " " +
+            payment.order.tenNguoiNhan +
+            " " +
+            (payment.maGiaoDich ?? "") +
+            " " +
+            getPhuongThucThanhToanLabel(payment.phuongThuc),
+          cells: [
+            <span key="order" className="font-semibold text-primary">
+              {payment.order.maDonHang}
+            </span>,
+            <div key="customer">
+              <p className="font-medium text-slate-900">
+                {payment.order.tenNguoiNhan}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {payment.order.soDienThoaiNhan}
+              </p>
+            </div>,
+            <span key="amount" className="font-bold text-slate-900">
+              {formatVND(payment.soTien)}
+            </span>,
+            <span
+              key="method"
+              className="inline-flex items-center gap-2 text-slate-700"
+            >
+              <CreditCard
+                size={15}
+                className="shrink-0 text-slate-500"
+                aria-hidden="true"
+              />
+              {getPhuongThucThanhToanLabel(payment.phuongThuc)}
+            </span>,
+            <Badge
+              key="status"
+              variant={getTrangThaiThanhToanVariant(
+                payment.trangThai,
+                payment.maGiaoDich
+              )}
+              dot
+            >
+              {getTrangThaiThanhToanLabel(
+                payment.trangThai,
+                payment.maGiaoDich
+              )}
+            </Badge>,
+            <span
+              key="tx"
+              className="font-mono text-xs font-medium text-slate-700"
+            >
+              {payment.maGiaoDich || "—"}
+            </span>,
+            <span key="time" className="text-slate-700">
+              {formatDateTime(payment.ngayThanhToan ?? payment.ngayTao)}
+            </span>,
+            <Button
+              key="action"
+              size="xs"
+              variant="secondary"
+              leftIcon={<Pencil size={13} />}
+              onClick={function () {
+                openModal(payment);
+              }}
+            >
+              Đối soát
+            </Button>,
+          ],
+        });
+      }
+      return danhSachHang;
+    },
     [filteredPayments]
   );
 
@@ -184,14 +250,22 @@ export default function AdminPaymentsPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-bold text-slate-900">Thanh toán</h2>
-            <Badge variant="warning" size="sm">
-              Dữ liệu mẫu
+            <Badge variant="primary" size="sm">
+              Tổng số: {payments.length} giao dịch
             </Badge>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             Theo dõi phương thức thanh toán, mã giao dịch trực tuyến và đối soát trạng thái thu tiền của từng đơn hàng.
           </p>
         </div>
+        <Button
+          variant="outline"
+          loading={dangTaiDuLieu}
+          leftIcon={<RefreshCw size={15} />}
+          onClick={taiDanhSachThanhToan}
+        >
+          Làm mới
+        </Button>
       </div>
 
       {/* KPI summary */}
@@ -251,7 +325,9 @@ export default function AdminPaymentsPage() {
             <Select
               aria-label="Lọc theo phương thức thanh toán"
               value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
+              onChange={function (e) {
+                setMethodFilter(e.target.value);
+              }}
               options={[
                 { value: "ALL", label: "Tất cả phương thức" },
                 {
@@ -267,7 +343,9 @@ export default function AdminPaymentsPage() {
             <Select
               aria-label="Lọc theo trạng thái thanh toán"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={function (e) {
+                setStatusFilter(e.target.value);
+              }}
               options={[
                 { value: "ALL", label: "Tất cả trạng thái" },
                 { value: "CHUA_THANH_TOAN", label: "Chưa thanh toán" },
@@ -281,15 +359,17 @@ export default function AdminPaymentsPage() {
 
       <Modal
         open={Boolean(editingPayment)}
-        onClose={() => setEditingPayment(null)}
+        onClose={function () {
+          setEditingPayment(null);
+        }}
         title={
-          editingPayment
-            ? `Đối soát thanh toán – ${editingPayment.order.maDonHang}`
+          editingPayment !== null
+            ? "Đối soát thanh toán – " + editingPayment.order.maDonHang
             : "Đối soát thanh toán"
         }
-        description="Cập nhật trạng thái thu tiền hoặc mã đối soát giao dịch trên dữ liệu xem trước."
+        description="Cập nhật trạng thái thu tiền hoặc mã đối soát giao dịch."
       >
-        {editingPayment && (
+        {editingPayment !== null && (
           <form onSubmit={handleSave} className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
               <div className="flex justify-between gap-2">
@@ -315,9 +395,9 @@ export default function AdminPaymentsPage() {
             <Select
               label="Trạng thái thanh toán"
               value={trangThai}
-              onChange={(e) =>
-                setTrangThai(e.target.value as TrangThaiThanhToan)
-              }
+              onChange={function (e) {
+                setTrangThai(e.target.value as TrangThaiThanhToan);
+              }}
               options={[
                 { value: "CHUA_THANH_TOAN", label: "Chưa thanh toán" },
                 { value: "DA_THANH_TOAN", label: "Đã thanh toán" },
@@ -328,7 +408,9 @@ export default function AdminPaymentsPage() {
             <Input
               label="Mã giao dịch ngân hàng / ví điện tử (nếu có)"
               value={maGiaoDich}
-              onChange={(e) => setMaGiaoDich(e.target.value)}
+              onChange={function (e) {
+                setMaGiaoDich(e.target.value);
+              }}
               placeholder="Ví dụ: VNPAY20261104091500"
             />
 
@@ -336,11 +418,15 @@ export default function AdminPaymentsPage() {
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setEditingPayment(null)}
+                onClick={function () {
+                  setEditingPayment(null);
+                }}
               >
                 Hủy
               </Button>
-              <Button type="submit">Lưu đối soát</Button>
+              <Button type="submit" loading={dangLuu}>
+                Lưu đối soát
+              </Button>
             </div>
           </form>
         )}

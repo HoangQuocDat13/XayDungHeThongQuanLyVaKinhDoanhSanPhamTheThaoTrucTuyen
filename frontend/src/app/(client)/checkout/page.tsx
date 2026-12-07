@@ -1,148 +1,356 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
   CreditCard,
-  MapPin,
   Package,
   ShieldCheck,
   ShoppingBag,
-  Tag,
   Truck,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/features/auth/store/auth-store";
 import { useCartStore } from "@/features/cart/store/cart-store";
 import {
-  calculateCouponDiscount,
+  CheckoutAddressSection,
+  type CheckoutAddressFormValues,
+} from "@/features/order/components/checkout-address-section";
+import { CheckoutSummarySidebar } from "@/features/order/components/checkout-summary-sidebar";
+import { OrderVnpayBox } from "@/features/order/components/order-vnpay-box";
+import {
+  taoDonHangMoiApi,
+  tinhPhiVanChuyenGhnApi,
+} from "@/features/order/services/orders.service";
+import { kiemTraMaGiamGiaApi } from "@/features/promotions/services/promotions.service";
+import { layHoSoCaNhanApi } from "@/features/user/services/users.service";
+import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
+import {
   cn,
   formatDiaChi,
   formatVND,
   getPhuongThucThanhToanLabel,
 } from "@/lib/utils";
-import type { PhuongThucThanhToan } from "@/types";
-
-interface PlacedOrderPreview {
-  maDonHang: string;
-  tenNguoiNhan: string;
-  soDienThoaiNhan: string;
-  diaChiGiaoHang: string;
-  phuongThuc: PhuongThucThanhToan;
-  thanhTien: number;
-  soSanPham: number;
-}
+import type { DonHang, PhuongThucThanhToan } from "@/types";
 
 export default function CheckoutPage() {
   const user = useAuthStore((s) => s.user);
-  const savedAddresses = user?.nguoiDung?.diaChi ?? [];
-  const defaultAddress =
-    savedAddresses.find((a) => a.macDinh) ?? savedAddresses[0] ?? null;
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const updateAddresses = useAuthStore((s) => s.updateAddresses);
 
   const items = useCartStore((state) => state.items);
   const couponCode = useCartStore((state) => state.couponCode);
   const setCouponCode = useCartStore((state) => state.setCouponCode);
   const clearCart = useCartStore((state) => state.clearCart);
 
+  const savedAddresses = user?.nguoiDung?.diaChi ?? [];
+  const defaultAddress =
+    savedAddresses.find((a) => a.macDinh && a.maQuanGhn && a.maPhuongGhn) ??
+    savedAddresses.find((a) => a.maQuanGhn && a.maPhuongGhn) ??
+    savedAddresses[0] ??
+    null;
+
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
     defaultAddress?.id ?? "NEW"
   );
-  const [tenNguoiNhan, setTenNguoiNhan] = useState(
-    defaultAddress?.tenNguoiNhan ?? user?.hoTen ?? ""
-  );
-  const [soDienThoaiNhan, setSoDienThoaiNhan] = useState(
-    defaultAddress?.soDienThoai ?? user?.nguoiDung?.soDienThoai ?? ""
-  );
-  const [duong, setDuong] = useState("");
-  const [phuong, setPhuong] = useState("");
-  const [quan, setQuan] = useState("");
-  const [thanhPho, setThanhPho] = useState("TP. Hồ Chí Minh");
-  const [ghiChu, setGhiChu] = useState("");
+  const [addressForm, setAddressForm] = useState<CheckoutAddressFormValues>({
+    tenNguoiNhan: defaultAddress?.tenNguoiNhan ?? user?.hoTen ?? "",
+    soDienThoaiNhan:
+      defaultAddress?.soDienThoai ?? user?.nguoiDung?.soDienThoai ?? "",
+    duong: "",
+    phuong: "",
+    quan: "",
+    thanhPho: "",
+    maTinhGhn: null,
+    maQuanGhn: null,
+    maPhuongGhn: null,
+    ghiChu: "",
+  });
+
   const [paymentMethod, setPaymentMethod] =
     useState<PhuongThucThanhToan>("COD");
-  const [promoInput, setPromoInput] = useState(couponCode ?? "");
+  const [promoInput, setPromoInput] = useState<string>(couponCode ?? "");
+  const [soTienGiamMa, setSoTienGiamMa] = useState<number>(0);
+  const [dangKiemTraMa, setDangKiemTraMa] = useState<boolean>(false);
+  const [dangDatHang, setDangDatHang] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [placedOrder, setPlacedOrder] = useState<PlacedOrderPreview | null>(
-    null
+  const [placedOrder, setPlacedOrder] = useState<DonHang | null>(null);
+
+  const [shipping, setShipping] = useState<number>(0);
+  const [shippingServiceLabel, setShippingServiceLabel] = useState<string>(
+    "Vui lòng chọn địa chỉ nhận hàng"
   );
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const [dangTinhShip, setDangTinhShip] = useState<boolean>(false);
 
-  const subtotal = items.reduce((sum, item) => sum + item.gia * item.soLuong, 0);
-  const discount = calculateCouponDiscount(couponCode, subtotal);
-  const shipping = subtotal === 0 || subtotal >= 1_000_000 ? 0 : 30_000;
-  const finalTotal = Math.max(0, subtotal + shipping - discount);
+  const subtotal = items.reduce((sum, i) => sum + i.gia * i.soLuong, 0);
+  const tongSoLuongGioHang = items.reduce((sum, i) => sum + i.soLuong, 0);
+  const finalTotal = Math.max(0, subtotal + shipping - soTienGiamMa);
 
-  const handleApplyPromo = () => {
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    async function taiSoDiaChi() {
+      try {
+        const hoSo = await layHoSoCaNhanApi();
+        if (hoSo.nguoiDung.diaChi) {
+          updateAddresses(hoSo.nguoiDung.diaChi);
+          if (hoSo.nguoiDung.diaChi.length > 0 && selectedAddressId === "NEW") {
+            const addrHopLe =
+              hoSo.nguoiDung.diaChi.find(
+                (a) => a.macDinh && a.maQuanGhn && a.maPhuongGhn
+              ) ??
+              hoSo.nguoiDung.diaChi.find((a) => a.maQuanGhn && a.maPhuongGhn) ??
+              hoSo.nguoiDung.diaChi[0];
+            if (addrHopLe) {
+              setSelectedAddressId(addrHopLe.id);
+            }
+          }
+        }
+      } catch {
+        // Giữ sổ địa chỉ hiện tại trong Store
+      }
+    }
+    taiSoDiaChi();
+  }, [isAuthenticated]);
+
+  // Tính phí vận chuyển trực tiếp từ API GHN Sandbox theo DistrictID & WardCode
+  useEffect(() => {
+    if (!isAuthenticated || items.length === 0) return;
+
+    const chosenSaved = savedAddresses.find((a) => a.id === selectedAddressId);
+    const maQuanGhn = chosenSaved
+      ? chosenSaved.maQuanGhn ?? null
+      : addressForm.maQuanGhn;
+    const maPhuongGhn = chosenSaved
+      ? chosenSaved.maPhuongGhn ?? null
+      : addressForm.maPhuongGhn;
+
+    if (!maQuanGhn || !maPhuongGhn) {
+      setShipping(0);
+      setShippingError(
+        chosenSaved
+          ? "Địa chỉ đã lưu chưa đầy đủ thông tin khu vực. Hãy chọn 'Giao đến địa chỉ mới' hoặc cập nhật trong Sổ địa chỉ."
+          : null
+      );
+      setShippingServiceLabel("Vui lòng chọn địa chỉ nhận hàng");
+      return;
+    }
+
+    const boHenGio = setTimeout(async () => {
+      setDangTinhShip(true);
+      setShippingError(null);
+      try {
+        const ketQuaGhn = await tinhPhiVanChuyenGhnApi({
+          maQuanGhn,
+          maPhuongGhn,
+          khoiLuongGram: Math.max(500, tongSoLuongGioHang * 600),
+          giaTriHang: subtotal,
+        });
+        setShipping(ketQuaGhn.phiVanChuyen);
+        setShippingServiceLabel(ketQuaGhn.moTaDichVu);
+      } catch (error) {
+        setShipping(0);
+        setShippingError(layThongBaoLoiTuBackend(error));
+      } finally {
+        setDangTinhShip(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(boHenGio);
+  }, [
+    isAuthenticated,
+    items.length,
+    selectedAddressId,
+    addressForm.maQuanGhn,
+    addressForm.maPhuongGhn,
+    savedAddresses.length,
+    subtotal,
+    tongSoLuongGioHang,
+  ]);
+
+  useEffect(() => {
+    if (!couponCode || subtotal <= 0) {
+      setSoTienGiamMa(0);
+      return;
+    }
+
+    let daHuy = false;
+    async function dongBoMaGiamGiaTuGioHang() {
+      try {
+        const ketQua = await kiemTraMaGiamGiaApi(
+          couponCode!,
+          subtotal,
+          items.map((i) => ({
+            sanPhamId: i.sanPhamId,
+            gia: i.gia,
+            soLuong: i.soLuong,
+          }))
+        );
+        if (!daHuy) {
+          setPromoInput(ketQua.maGiamGia);
+          setSoTienGiamMa(ketQua.soTienGiam);
+        }
+      } catch {
+        if (!daHuy) {
+          setCouponCode(null);
+          setSoTienGiamMa(0);
+        }
+      }
+    }
+    dongBoMaGiamGiaTuGioHang();
+    return () => {
+      daHuy = true;
+    };
+  }, [couponCode, subtotal, items, setCouponCode]);
+
+  async function handleApplyPromo() {
     const code = promoInput.trim().toUpperCase();
     if (!code) {
       setCouponCode(null);
+      setSoTienGiamMa(0);
       return;
     }
-    const d = calculateCouponDiscount(code, subtotal);
-    if (d <= 0) {
-      toast.error("Mã khuyến mãi chưa hợp lệ. Gợi ý: SPORTZONE10, NEWBIE50.");
-      return;
-    }
-    setCouponCode(code);
-    toast.success(`Đã áp dụng mã ${code}: giảm ${formatVND(d)}`);
-  };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    setDangKiemTraMa(true);
+    try {
+      const ketQua = await kiemTraMaGiamGiaApi(
+        code,
+        subtotal,
+        items.map((i) => ({
+          sanPhamId: i.sanPhamId,
+          gia: i.gia,
+          soLuong: i.soLuong,
+        }))
+      );
+      setCouponCode(ketQua.maGiamGia);
+      setSoTienGiamMa(ketQua.soTienGiam);
+      toast.success(`${ketQua.thongBao}: giảm ${formatVND(ketQua.soTienGiam)}`);
+    } catch (error) {
+      setCouponCode(null);
+      setSoTienGiamMa(0);
+      toast.error(layThongBaoLoiTuBackend(error));
+    } finally {
+      setDangKiemTraMa(false);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
-    const chosenSaved = savedAddresses.find((a) => a.id === selectedAddressId);
-    const finalName = chosenSaved ? chosenSaved.tenNguoiNhan : tenNguoiNhan.trim();
-    const finalPhone = chosenSaved ? chosenSaved.soDienThoai : soDienThoaiNhan.trim();
-    const finalAddress = chosenSaved
-      ? formatDiaChi(
-          chosenSaved.duong,
-          chosenSaved.phuong,
-          chosenSaved.quan,
-          chosenSaved.thanhPho
-        )
-      : formatDiaChi(
-          duong.trim(),
-          phuong.trim(),
-          quan.trim(),
-          thanhPho.trim()
-        );
+    if (!isAuthenticated || !user) {
+      toast.warning("Vui lòng đăng nhập tài khoản để hoàn tất đặt hàng!");
+      return;
+    }
 
-    if (!finalName || finalName.length < 2) {
+    const chosenSaved = savedAddresses.find((a) => a.id === selectedAddressId);
+    const finalName = chosenSaved
+      ? chosenSaved.tenNguoiNhan
+      : addressForm.tenNguoiNhan.trim();
+    const finalPhone = chosenSaved
+      ? chosenSaved.soDienThoai
+      : addressForm.soDienThoaiNhan.trim();
+    const finalMaQuanGhn = chosenSaved
+      ? chosenSaved.maQuanGhn ?? null
+      : addressForm.maQuanGhn;
+    const finalMaPhuongGhn = chosenSaved
+      ? chosenSaved.maPhuongGhn ?? null
+      : addressForm.maPhuongGhn;
+
+    let finalAddress = "";
+    if (chosenSaved) {
+      finalAddress = formatDiaChi(
+        chosenSaved.duong,
+        chosenSaved.phuong,
+        chosenSaved.quan,
+        chosenSaved.thanhPho
+      );
+    } else {
+      if (
+        !addressForm.duong.trim() ||
+        !addressForm.phuong.trim() ||
+        !addressForm.quan.trim() ||
+        !addressForm.thanhPho.trim()
+      ) {
+        setFormError(
+          "Vui lòng nhập số nhà/đường và chọn đầy đủ Tỉnh/Thành, Quận/Huyện, Phường/Xã theo chuẩn GHN."
+        );
+        return;
+      }
+      finalAddress = formatDiaChi(
+        addressForm.duong.trim(),
+        addressForm.phuong.trim(),
+        addressForm.quan.trim(),
+        addressForm.thanhPho.trim()
+      );
+    }
+
+    if (!finalMaQuanGhn || !finalMaPhuongGhn) {
+      setFormError(
+        "Địa chỉ giao hàng chưa có mã Quận/Huyện và Phường/Xã chuẩn GHN. Vui lòng chọn 'Giao đến địa chỉ mới' hoặc cập nhật địa chỉ trong Hồ sơ."
+      );
+      return;
+    }
+
+    if (finalName.length < 2) {
       setFormError("Vui lòng nhập đầy đủ họ tên người nhận hàng.");
       return;
     }
     if (!/^[0-9+\s]{9,15}$/.test(finalPhone)) {
-      setFormError("Số điện thoại người nhận chưa đúng định dạng (9–15 chữ số).");
-      return;
-    }
-    if (!chosenSaved && (!duong.trim() || !phuong.trim() || !quan.trim() || !thanhPho.trim())) {
-      setFormError("Vui lòng điền đầy đủ số nhà/đường, phường/xã, quận/huyện và tỉnh/thành phố.");
+      setFormError(
+        "Số điện thoại người nhận chưa đúng định dạng (9–15 chữ số)."
+      );
       return;
     }
 
-    const totalQty = items.reduce((acc, i) => acc + i.soLuong, 0);
-    setPlacedOrder({
-      maDonHang: `DH20261104-${Math.floor(1000 + Math.random() * 9000)}`,
-      tenNguoiNhan: finalName,
-      soDienThoaiNhan: finalPhone,
-      diaChiGiaoHang: finalAddress,
-      phuongThuc: paymentMethod,
-      thanhTien: finalTotal,
-      soSanPham: totalQty,
-    });
-    clearCart();
-    toast.success("Xác nhận đơn hàng xem trước thành công!");
-  };
+    setDangDatHang(true);
+    try {
+      const ketQua = await taoDonHangMoiApi({
+        tenNguoiNhan: finalName,
+        soDienThoaiNhan: finalPhone,
+        diaChiGiaoHang: finalAddress,
+        maQuanGhn: finalMaQuanGhn,
+        maPhuongGhn: finalMaPhuongGhn,
+        phuongThucThanhToan: paymentMethod,
+        maGiamGia: couponCode,
+        ghiChu: addressForm.ghiChu.trim(),
+        danhSachSanPham: items.map((i) => ({
+          bienTheId: i.bienTheId,
+          soLuong: i.soLuong,
+        })),
+      });
+
+      clearCart();
+      toast.success(ketQua.thongBao);
+
+      // Nếu chọn thanh toán trực tuyến VNPay và nhận được paymentUrl -> chuyển thẳng sang cổng VNPay Sandbox
+      if (paymentMethod === "TRUYEN_TUYEN" && ketQua.paymentUrl) {
+        window.location.href = ketQua.paymentUrl;
+        return;
+      }
+
+      setPlacedOrder(ketQua.duLieu);
+    } catch (error) {
+      const thongBaoLoi = layThongBaoLoiTuBackend(error);
+      setFormError(thongBaoLoi);
+      toast.error(thongBaoLoi);
+    } finally {
+      setDangDatHang(false);
+    }
+  }
 
   if (placedOrder) {
+    const tongSoLuongDaMua =
+      placedOrder.chiTiet?.reduce((sum, ct) => sum + ct.soLuong, 0) ?? 0;
+    const laThanhToanOnlineChuaTra =
+      placedOrder.thanhToan?.phuongThuc === "TRUYEN_TUYEN" &&
+      placedOrder.thanhToan?.trangThai === "CHUA_THANH_TOAN";
+
     return (
       <section className="mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:py-16">
         <div className="rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-10">
@@ -150,13 +358,13 @@ export default function CheckoutPage() {
             <CheckCircle2 size={32} aria-hidden="true" />
           </div>
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Trạng thái đặt hàng mẫu
+            Đặt hàng thành công
           </p>
           <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
             Cảm ơn bạn đã đặt hàng!
           </h1>
           <p className="mt-2 text-sm text-slate-600">
-            Mã đơn xem trước:{" "}
+            Mã đơn hàng của bạn:{" "}
             <strong className="font-mono text-slate-900">
               {placedOrder.maDonHang}
             </strong>
@@ -172,29 +380,38 @@ export default function CheckoutPage() {
               {placedOrder.diaChiGiaoHang}
             </p>
             <p className="text-slate-700">
-              <strong className="text-slate-900">Thanh toán:</strong>{" "}
-              {getPhuongThucThanhToanLabel(placedOrder.phuongThuc)}
+              <strong className="text-slate-900">Đơn vị vận chuyển:</strong>{" "}
+              Giao Hàng Nhanh · Phí vận chuyển:{" "}
+              <strong>{formatVND(placedOrder.phiVanChuyen)}</strong>
+            </p>
+            <p className="text-slate-700">
+              <strong className="text-slate-900">Hình thức thanh toán:</strong>{" "}
+              {getPhuongThucThanhToanLabel(
+                placedOrder.thanhToan?.phuongThuc ?? "COD"
+              )}
             </p>
             <p className="text-slate-700">
               <strong className="text-slate-900">Tổng thanh toán:</strong>{" "}
               <span className="font-bold text-primary">
                 {formatVND(placedOrder.thanhTien)}
               </span>{" "}
-              ({placedOrder.soSanPham} sản phẩm)
+              ({tongSoLuongDaMua} sản phẩm)
             </p>
           </div>
 
-          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
-            Lưu ý: Đây là màn hình xác nhận đặt hàng minh họa giao diện, đơn hàng chưa được ghi vào cơ sở dữ liệu máy chủ.
-          </p>
+          {laThanhToanOnlineChuaTra && (
+            <div className="mt-6">
+              <OrderVnpayBox order={placedOrder} />
+            </div>
+          )}
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <Link
-              href="/orders"
+              href={`/orders/${placedOrder.id}`}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
             >
               <Package size={17} aria-hidden="true" />
-              <span>Xem danh sách đơn hàng</span>
+              <span>Xem chi tiết đơn hàng</span>
             </Link>
             <Link
               href="/products"
@@ -251,155 +468,14 @@ export default function CheckoutPage() {
         className="mt-8 grid gap-8 lg:grid-cols-12"
       >
         <div className="lg:col-span-8 space-y-6">
-          {/* Shipping Address */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
-            <div className="mb-6 flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary">
-                <MapPin size={20} aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Địa chỉ nhận hàng
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Chọn địa chỉ đã lưu hoặc nhập địa chỉ giao hàng mới
-                </p>
-              </div>
-            </div>
-
-            {savedAddresses.length > 0 && (
-              <div className="mb-6 grid gap-3 sm:grid-cols-2">
-                {savedAddresses.map((addr) => (
-                  <label
-                    key={addr.id}
-                    className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition",
-                      selectedAddressId === addr.id
-                        ? "border-primary bg-primary-50/50 ring-1 ring-primary/20"
-                        : "border-slate-200 hover:border-slate-300"
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="savedAddress"
-                      checked={selectedAddressId === addr.id}
-                      onChange={() => setSelectedAddressId(addr.id)}
-                      className="mt-1 h-4 w-4 accent-teal-700"
-                    />
-                    <span className="min-w-0 text-sm">
-                      <span className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-                        {addr.tenNguoiNhan} · {addr.soDienThoai}
-                        {addr.macDinh && (
-                          <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-medium text-teal-800">
-                            Mặc định
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-1 block text-xs leading-relaxed text-slate-600">
-                        {formatDiaChi(
-                          addr.duong,
-                          addr.phuong,
-                          addr.quan,
-                          addr.thanhPho
-                        )}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-
-                <label
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition",
-                    selectedAddressId === "NEW"
-                      ? "border-primary bg-primary-50/50 ring-1 ring-primary/20"
-                      : "border-slate-200 hover:border-slate-300"
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="savedAddress"
-                    checked={selectedAddressId === "NEW"}
-                    onChange={() => setSelectedAddressId("NEW")}
-                    className="h-4 w-4 accent-teal-700"
-                  />
-                  <span className="text-sm font-semibold text-slate-900">
-                    + Giao đến địa chỉ mới khác
-                  </span>
-                </label>
-              </div>
-            )}
-
-            {selectedAddressId === "NEW" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="Họ và tên người nhận"
-                  required
-                  value={tenNguoiNhan}
-                  onChange={(e) => setTenNguoiNhan(e.target.value)}
-                  placeholder="Nguyễn Văn An"
-                  autoComplete="name"
-                />
-                <Input
-                  label="Số điện thoại"
-                  type="tel"
-                  required
-                  value={soDienThoaiNhan}
-                  onChange={(e) => setSoDienThoaiNhan(e.target.value)}
-                  placeholder="0901234567"
-                  autoComplete="tel"
-                />
-                <Input
-                  label="Số nhà, tên đường"
-                  required
-                  value={duong}
-                  onChange={(e) => setDuong(e.target.value)}
-                  placeholder="123 Nguyễn Trãi"
-                  wrapperClassName="sm:col-span-2"
-                />
-                <Input
-                  label="Phường / Xã"
-                  required
-                  value={phuong}
-                  onChange={(e) => setPhuong(e.target.value)}
-                  placeholder="Phường Bến Thành"
-                />
-                <Input
-                  label="Quận / Huyện"
-                  required
-                  value={quan}
-                  onChange={(e) => setQuan(e.target.value)}
-                  placeholder="Quận 1"
-                />
-                <Input
-                  label="Tỉnh / Thành phố"
-                  required
-                  value={thanhPho}
-                  onChange={(e) => setThanhPho(e.target.value)}
-                  placeholder="TP. Hồ Chí Minh"
-                  wrapperClassName="sm:col-span-2"
-                />
-              </div>
-            )}
-
-            <div className="mt-4">
-              <Textarea
-                label="Ghi chú giao hàng (không bắt buộc)"
-                rows={2}
-                value={ghiChu}
-                onChange={(e) => setGhiChu(e.target.value)}
-                placeholder="Ví dụ: Giao trong giờ hành chính, gọi trước khi đến..."
-              />
-            </div>
-
-            {formError && (
-              <p
-                role="alert"
-                className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-danger"
-              >
-                {formError}
-              </p>
-            )}
-          </section>
+          <CheckoutAddressSection
+            savedAddresses={savedAddresses}
+            selectedAddressId={selectedAddressId}
+            onSelectAddressId={setSelectedAddressId}
+            form={addressForm}
+            onFormChange={setAddressForm}
+            formError={formError}
+          />
 
           {/* Payment Method */}
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
@@ -412,7 +488,7 @@ export default function CheckoutPage() {
                   Phương thức thanh toán
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Hỗ trợ thanh toán tiền mặt khi nhận hàng hoặc trực tuyến
+                  Chọn hình thức thanh toán phù hợp với bạn
                 </p>
               </div>
             </div>
@@ -421,17 +497,17 @@ export default function CheckoutPage() {
               {[
                 {
                   id: "COD" as PhuongThucThanhToan,
-                  title: "Thanh toán khi nhận hàng (COD)",
+                  title: "Thanh toán khi nhận hàng",
                   detail:
-                    "Kiểm tra tình trạng kiện hàng và thanh toán trực tiếp cho nhân viên vận chuyển.",
+                    "Kiểm tra kiện hàng khi nhận và thanh toán tiền mặt trực tiếp cho nhân viên giao hàng.",
                   icon: Truck,
                 },
                 {
                   id: "TRUYEN_TUYEN" as PhuongThucThanhToan,
-                  title: "Thanh toán trực tuyến",
+                  title: "Thanh toán trực tuyến qua VNPay",
                   detail:
-                    "Chuyển khoản ngân hàng hoặc ví điện tử (cổng thanh toán thực tế sẽ kích hoạt khi kết nối backend).",
-                  icon: CreditCard,
+                    "Thanh toán nhanh chóng bằng thẻ ATM nội địa, thẻ quốc tế hoặc ứng dụng ngân hàng qua cổng VNPay.",
+                  icon: ShieldCheck,
                 },
               ].map((method) => {
                 const MethodIcon = method.icon;
@@ -473,104 +549,23 @@ export default function CheckoutPage() {
           </section>
         </div>
 
-        {/* Order Summary Sidebar */}
-        <aside className="lg:col-span-4 h-fit rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:sticky lg:top-24">
-          <h2 className="text-lg font-bold text-slate-900">
-            Chi tiết đơn hàng ({items.length})
-          </h2>
-
-          <div className="mt-4 max-h-72 space-y-4 overflow-y-auto pr-1">
-            {items.map((item) => (
-              <div key={item.bienTheId} className="flex items-start gap-3">
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-100">
-                  {item.anhUrl && (
-                    <Image
-                      src={item.anhUrl}
-                      alt={item.tenSanPham}
-                      fill
-                      sizes="64px"
-                      className="object-cover"
-                    />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-sm font-medium text-slate-900">
-                    {item.tenSanPham}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {item.mauSac} · Cỡ {item.kichCo} · SL: {item.soLuong}
-                  </p>
-                </div>
-                <p className="shrink-0 text-sm font-semibold text-slate-900">
-                  {formatVND(item.gia * item.soLuong)}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Promo code */}
-          <div className="mt-6 border-t border-slate-100 pt-4">
-            <label
-              htmlFor="checkout-promo"
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2"
-            >
-              <Tag size={14} className="text-primary" aria-hidden="true" />
-              <span>Mã khuyến mãi</span>
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="checkout-promo"
-                value={promoInput}
-                onChange={(e) => setPromoInput(e.target.value)}
-                placeholder="SPORTZONE10, NEWBIE50"
-                className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
-              />
-              <Button type="button" variant="outline" size="sm" onClick={handleApplyPromo}>
-                Áp dụng
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-6 space-y-3 border-t border-slate-100 pt-4 text-sm">
-            <div className="flex justify-between gap-4 text-slate-600">
-              <span>Tiền hàng</span>
-              <span className="font-medium text-slate-900">
-                {formatVND(subtotal)}
-              </span>
-            </div>
-            <div className="flex justify-between gap-4 text-slate-600">
-              <span>Phí vận chuyển</span>
-              <span className="font-medium text-slate-900">
-                {shipping ? formatVND(shipping) : "Miễn phí"}
-              </span>
-            </div>
-            {discount > 0 && (
-              <div className="flex justify-between gap-4 text-success font-medium">
-                <span>Khuyến mãi ({couponCode})</span>
-                <span>-{formatVND(discount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between gap-4 border-t border-slate-100 pt-4 text-base font-bold text-slate-900">
-              <span>Tổng thanh toán</span>
-              <span className="text-primary text-lg">{formatVND(finalTotal)}</span>
-            </div>
-          </div>
-
-          <Button type="submit" fullWidth size="lg" className="mt-6">
-            Xác nhận đặt hàng
-          </Button>
-
-          <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-slate-600">
-            <ShieldCheck
-              size={16}
-              className="mt-0.5 shrink-0 text-primary"
-              aria-hidden="true"
-            />
-            <span>
-              Chế độ minh họa giao diện: đơn hàng sẽ hiển thị màn hình xác nhận mẫu, chưa ghi lên máy chủ.
-            </span>
-          </p>
-        </aside>
+        <CheckoutSummarySidebar
+          items={items}
+          subtotal={subtotal}
+          tongSoLuongGioHang={tongSoLuongGioHang}
+          shipping={shipping}
+          shippingServiceLabel={shippingServiceLabel}
+          dangTinhShip={dangTinhShip}
+          shippingError={shippingError}
+          promoInput={promoInput}
+          onPromoInputChange={setPromoInput}
+          onApplyPromo={handleApplyPromo}
+          dangKiemTraMa={dangKiemTraMa}
+          couponCode={couponCode}
+          soTienGiamMa={soTienGiamMa}
+          finalTotal={finalTotal}
+          dangDatHang={dangDatHang}
+        />
       </form>
     </section>
   );

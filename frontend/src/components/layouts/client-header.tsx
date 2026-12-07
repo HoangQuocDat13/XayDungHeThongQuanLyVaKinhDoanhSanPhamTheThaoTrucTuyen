@@ -20,8 +20,11 @@ import { useCartStore } from "@/features/cart/store/cart-store";
 import { useAuthStore } from "@/features/auth/store/auth-store";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { toast } from "react-toastify";
+import { goiApiDangXuat } from "@/features/auth/services/auth.service";
+import { layDanhSachMonTheThaoApi } from "@/features/sport/services/sports.service";
 
-const sports = [
+const DEFAULT_SPORTS = [
   { label: "Bóng đá", href: "/sports/bong-da" },
   { label: "Chạy bộ", href: "/sports/chay-bo" },
   { label: "Bơi lội", href: "/sports/boi-loi" },
@@ -42,12 +45,40 @@ export function ClientHeader() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [sports, setSports] = useState(DEFAULT_SPORTS);
   const pathname = usePathname();
   const router = useRouter();
   const totalItems = useCartStore((s) =>
     s.items.reduce((sum, item) => sum + item.soLuong, 0)
   );
+  const fetchServerCart = useCartStore((s) => s.fetchServerCart);
+  const clearLocalOnly = useCartStore((s) => s.clearLocalOnly);
   const { user, isAuthenticated, logout } = useAuthStore();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchServerCart();
+    }
+  }, [isAuthenticated, fetchServerCart]);
+
+  useEffect(() => {
+    async function taiDanhSachMon() {
+      try {
+        const dsMon = await layDanhSachMonTheThaoApi();
+        if (Array.isArray(dsMon) && dsMon.length > 0) {
+          setSports(
+            dsMon.map((m) => ({
+              label: m.ten,
+              href: `/sports/${m.duongDanNgan}`,
+            }))
+          );
+        }
+      } catch {
+        // Giữ danh sách mặc định nếu mất kết nối tạm thời
+      }
+    }
+    taiDanhSachMon();
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 10);
@@ -81,6 +112,20 @@ export function ClientHeader() {
       setMobileOpen(false);
     } else {
       router.push("/products");
+    }
+  }
+  async function xuLyDangXuat() {
+    try {
+      await goiApiDangXuat();
+    } catch (error) {
+
+    } finally {
+      clearLocalOnly();
+      logout();
+      setUserMenuOpen(false);
+      setMobileOpen(false);
+      toast.info("Đã đăng xuất tài khoản thành công.");
+      router.replace("/login");
     }
   };
 
@@ -289,10 +334,7 @@ export function ClientHeader() {
                       )}
                       <button
                         type="button"
-                        onClick={() => {
-                          logout();
-                          setUserMenuOpen(false);
-                        }}
+                        onClick={xuLyDangXuat}
                         className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-danger hover:bg-danger-light/60 transition-colors border-t border-slate-100 mt-1 pt-2.5"
                       >
                         <LogOut size={16} className="shrink-0" aria-hidden="true" />
@@ -422,10 +464,7 @@ export function ClientHeader() {
                 )}
                 <button
                   type="button"
-                  onClick={() => {
-                    logout();
-                    setMobileOpen(false);
-                  }}
+                  onClick={xuLyDangXuat}
                   className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-danger rounded-xl hover:bg-danger-light/60"
                 >
                   <LogOut size={16} aria-hidden="true" /> Đăng xuất

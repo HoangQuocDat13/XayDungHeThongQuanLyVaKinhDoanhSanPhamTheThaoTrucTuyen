@@ -137,7 +137,12 @@ function SidebarContent({
 
       {/* Nav */}
       <nav aria-label="Điều hướng quản trị" className="flex-1 overflow-y-auto py-4 px-3 space-y-6">
-        {navGroups.map((group) => (
+        {navGroups
+          .filter(
+            (group) =>
+              group.group !== "Hệ thống" || user?.vaiTro === "QUAN_TRI_VIEN"
+          )
+          .map((group) => (
           <div key={group.group}>
             {!collapsed && (
               <p className="px-3 pb-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">

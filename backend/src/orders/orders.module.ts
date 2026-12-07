@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { OrdersController } from './orders.controller.js';
+import { OrdersIntegrationsController } from './orders-integrations.controller.js';
+import { OrdersService } from './orders.service.js';
+import { OrdersAdminService } from './orders-admin.service.js';
+import { GhnService } from './ghn.service.js';
+import { VnpayService } from './vnpay.service.js';
+
+@Module({
+    controllers: [OrdersController, OrdersIntegrationsController],
+    providers: [
+        OrdersService,
+        OrdersAdminService,
+        GhnService,
+        VnpayService,
+    ],
+    exports: [
+        OrdersService,
+        OrdersAdminService,
+        GhnService,
+        VnpayService,
+    ],
+})
+export class OrdersModule { }

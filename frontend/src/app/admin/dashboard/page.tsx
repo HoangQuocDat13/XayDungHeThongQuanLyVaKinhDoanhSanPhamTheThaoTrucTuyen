@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
   CircleDollarSign,
+  RefreshCw,
   ShoppingBag,
   UsersRound,
 } from "lucide-react";
@@ -21,14 +23,12 @@ import {
   YAxis,
 } from "recharts";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  mockDoanhThu7Ngay,
-  mockDonTheoTrangThai,
-  mockKpi,
-  mockSanPhamBanChay,
-} from "@/features/dashboard/data/mock";
-import { mockDonHang } from "@/features/order/data/mock";
+  layThongKeTongHopApi,
+  type DuLieuThongKeTongHop,
+} from "@/features/dashboard/services/statistics.service";
 import {
   formatDate,
   formatVND,
@@ -36,41 +36,66 @@ import {
   getTrangThaiDonVariant,
 } from "@/lib/utils";
 
-const kpis = [
-  {
-    label: "Doanh thu hôm nay",
-    value: formatVND(mockKpi.doanhThuHomNay),
-    change: mockKpi.doanhThuHomNayTangTruong,
-    icon: CircleDollarSign,
-    tone: "bg-primary-50 text-primary",
-  },
-  {
-    label: "Đơn hàng mới",
-    value: String(mockKpi.donHangMoi),
-    change: mockKpi.donHangMoiTangTruong,
-    icon: ShoppingBag,
-    tone: "bg-blue-50 text-blue-700",
-  },
-  {
-    label: "Khách hàng mới",
-    value: String(mockKpi.khachHangMoi),
-    change: mockKpi.khachHangMoiTangTruong,
-    icon: UsersRound,
-    tone: "bg-violet-50 text-violet-700",
-  },
-  {
-    label: "Sản phẩm hết hàng",
-    value: String(mockKpi.sanPhamHetHang),
-    change: null,
-    icon: AlertTriangle,
-    tone: "bg-amber-50 text-amber-800",
-  },
-];
-
 export default function AdminDashboardPage() {
-  const latestOrders = [...mockDonHang].sort(
-    (a, b) => new Date(b.ngayTao).getTime() - new Date(a.ngayTao).getTime()
-  );
+  const [thongKe, setThongKe] = useState<DuLieuThongKeTongHop | null>(null);
+  const [dangTai, setDangTai] = useState<boolean>(true);
+
+  async function taiDuLieuDashboard() {
+    setDangTai(true);
+    try {
+      const duLieu = await layThongKeTongHopApi(7);
+      setThongKe(duLieu);
+    } catch (error) {
+      console.error("Không thể tải dữ liệu bảng điều khiển:", error);
+    } finally {
+      setDangTai(false);
+    }
+  }
+
+  useEffect(function () {
+    taiDuLieuDashboard();
+  }, []);
+
+  const doanhThuHomNay: number = thongKe?.kpi.doanhThuHomNay ?? 0;
+  const donHangMoi: number = thongKe?.kpi.donHangMoi ?? 0;
+  const khachHangMoi: number = thongKe?.kpi.khachHangMoi ?? 0;
+  const sanPhamHetHang: number = thongKe?.kpi.sanPhamHetHang ?? 0;
+
+  const doanhThu7Ngay = thongKe?.doanhThuTheoNgay ?? [];
+  const donTheoTrangThai = thongKe?.donTheoTrangThai ?? [];
+  const sanPhamBanChay = thongKe?.sanPhamBanChay ?? [];
+  const latestOrders = thongKe?.donHangMoiNhat ?? [];
+
+  const kpis = [
+    {
+      label: "Doanh thu hôm nay",
+      value: formatVND(doanhThuHomNay),
+      subtext: "Tổng thu các đơn hợp lệ trong ngày",
+      icon: CircleDollarSign,
+      tone: "bg-primary-50 text-primary",
+    },
+    {
+      label: "Đơn hàng hôm nay",
+      value: String(donHangMoi),
+      subtext: "Đơn đặt mới phát sinh trong ngày",
+      icon: ShoppingBag,
+      tone: "bg-blue-50 text-blue-700",
+    },
+    {
+      label: "Tổng khách hàng",
+      value: String(khachHangMoi),
+      subtext: "Tài khoản khách hàng trên hệ thống",
+      icon: UsersRound,
+      tone: "bg-violet-50 text-violet-700",
+    },
+    {
+      label: "Sản phẩm hết hàng",
+      value: String(sanPhamHetHang),
+      subtext: "Cần kiểm tra bổ sung tồn kho",
+      icon: AlertTriangle,
+      tone: "bg-amber-50 text-amber-800",
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -83,40 +108,46 @@ export default function AdminDashboardPage() {
             Tổng quan kinh doanh
           </h2>
         </div>
-        <Badge variant="warning">Dữ liệu minh họa</Badge>
+        <Button
+          size="sm"
+          variant="outline"
+          loading={dangTai}
+          leftIcon={<RefreshCw size={14} />}
+          onClick={taiDuLieuDashboard}
+        >
+          Làm mới số liệu
+        </Button>
       </div>
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(({ label, value, change, icon: Icon, tone }) => (
-          <Card key={label} className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-600">{label}</p>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
-                {value}
-              </p>
-              {change !== null ? (
-                <p
-                  className={`mt-2 text-xs font-medium ${
-                    change >= 0 ? "text-success" : "text-danger"
-                  }`}
-                >
-                  {change >= 0 ? "+" : ""}
-                  {change}% so với hôm qua
-                </p>
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">
-                  Cần kiểm tra bổ sung tồn kho
-                </p>
-              )}
-            </div>
-            <span
-              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${tone}`}
+        {kpis.map(function (item) {
+          const Icon = item.icon;
+          return (
+            <Card
+              key={item.label}
+              className="flex items-start justify-between gap-4"
             >
-              <Icon size={22} aria-hidden="true" />
-            </span>
-          </Card>
-        ))}
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-600">
+                  {item.label}
+                </p>
+                <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+                  {item.value}
+                </p>
+                <p className="mt-2 text-xs text-slate-500">{item.subtext}</p>
+              </div>
+              <span
+                className={
+                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl " +
+                  item.tone
+                }
+              >
+                <Icon size={22} aria-hidden="true" />
+              </span>
+            </Card>
+          );
+        })}
       </div>
 
       {/* Charts */}
@@ -142,7 +173,7 @@ export default function AdminDashboardPage() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={mockDoanhThu7Ngay}
+                data={doanhThu7Ngay}
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
                 <CartesianGrid stroke="#e2e8f0" vertical={false} />
@@ -156,11 +187,17 @@ export default function AdminDashboardPage() {
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 12, fill: "#475569" }}
-                  tickFormatter={(value: number) => `${value / 1_000_000}tr`}
+                  tickFormatter={function (value: number) {
+                    return value / 1000000 + "tr";
+                  }}
                 />
                 <Tooltip
-                  formatter={(value) => [formatVND(Number(value)), "Doanh thu"]}
-                  labelFormatter={(label) => `Ngày ${label}`}
+                  formatter={function (value) {
+                    return [formatVND(Number(value)), "Doanh thu"];
+                  }}
+                  labelFormatter={function (label) {
+                    return "Ngày " + label;
+                  }}
                 />
                 <Bar
                   dataKey="doanhThu"
@@ -186,41 +223,45 @@ export default function AdminDashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={mockDonTheoTrangThai}
+                  data={donTheoTrangThai}
                   dataKey="soLuong"
                   nameKey="trangThai"
                   innerRadius={52}
                   outerRadius={80}
                   paddingAngle={3}
                 >
-                  {mockDonTheoTrangThai.map((item) => (
-                    <Cell key={item.trangThai} fill={item.color} />
-                  ))}
+                  {donTheoTrangThai.map(function (item) {
+                    return <Cell key={item.trangThai} fill={item.color} />;
+                  })}
                 </Pie>
                 <Tooltip
-                  formatter={(value) => [`${value} đơn`, "Số lượng"]}
+                  formatter={function (value) {
+                    return [value + " đơn", "Số lượng"];
+                  }}
                 />
               </PieChart>
             </ResponsiveContainer>
           </div>
           <div className="mt-auto space-y-2 border-t border-slate-100 pt-4">
-            {mockDonTheoTrangThai.map((item) => (
-              <div
-                key={item.trangThai}
-                className="flex items-center justify-between gap-2 text-xs"
-              >
-                <span className="flex items-center gap-2 text-slate-700">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  {item.trangThai}
-                </span>
-                <span className="font-semibold text-slate-900">
-                  {item.soLuong} đơn
-                </span>
-              </div>
-            ))}
+            {donTheoTrangThai.map(function (item) {
+              return (
+                <div
+                  key={item.trangThai}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="flex items-center gap-2 text-slate-700">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    {item.trangThai}
+                  </span>
+                  <span className="font-semibold text-slate-900">
+                    {item.soLuong} đơn
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </Card>
       </div>
@@ -241,32 +282,40 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
           <div className="divide-y divide-slate-100">
-            {latestOrders.slice(0, 4).map((order) => (
-              <div
-                key={order.id}
-                className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {order.maDonHang}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {order.tenNguoiNhan} · {formatDate(order.ngayTao)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-bold text-slate-900">
-                    {formatVND(order.thanhTien)}
-                  </span>
-                  <Badge
-                    variant={getTrangThaiDonVariant(order.trangThai)}
-                    size="sm"
+            {latestOrders.length === 0 ? (
+              <p className="p-6 text-center text-sm text-slate-500">
+                Chưa có đơn hàng nào phát sinh.
+              </p>
+            ) : (
+              latestOrders.map(function (order) {
+                return (
+                  <div
+                    key={order.id}
+                    className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
                   >
-                    {getTrangThaiDonLabel(order.trangThai)}
-                  </Badge>
-                </div>
-              </div>
-            ))}
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {order.maDonHang}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {order.tenNguoiNhan} · {formatDate(order.ngayTao)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm font-bold text-slate-900">
+                        {formatVND(order.thanhTien)}
+                      </span>
+                      <Badge
+                        variant={getTrangThaiDonVariant(order.trangThai)}
+                        size="sm"
+                      >
+                        {getTrangThaiDonLabel(order.trangThai)}
+                      </Badge>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </Card>
 
@@ -284,34 +333,38 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
           <div className="divide-y divide-slate-100">
-            {mockSanPhamBanChay.slice(0, 4).map((product, index) => (
-              <div
-                key={product.ten}
-                className="flex items-center gap-4 px-6 py-4"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-xs font-bold text-primary">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-900">
-                    {product.ten}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    Đã bán {product.soLuong} sản phẩm
-                  </p>
-                </div>
-                <span className="shrink-0 text-sm font-bold text-slate-900">
-                  {formatVND(product.doanhThu)}
-                </span>
-              </div>
-            ))}
+            {sanPhamBanChay.length === 0 ? (
+              <p className="p-6 text-center text-sm text-slate-500">
+                Chưa có dữ liệu sản phẩm bán ra.
+              </p>
+            ) : (
+              sanPhamBanChay.map(function (product, index) {
+                return (
+                  <div
+                    key={product.ten + "-" + index}
+                    className="flex items-center gap-4 px-6 py-4"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-xs font-bold text-primary">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {product.ten}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        Đã bán {product.soLuong} sản phẩm
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-bold text-slate-900">
+                      {formatVND(product.doanhThu)}
+                    </span>
+                  </div>
+                );
+              })
+            )}
           </div>
         </Card>
       </div>
-
-      <p className="text-center text-xs text-slate-500">
-        Các số liệu và biểu đồ trên được tổng hợp từ dữ liệu mẫu phục vụ giao diện quản trị.
-      </p>
     </div>
   );
 }

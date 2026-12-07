@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -12,52 +12,67 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import {
-  mockDonTheoTrangThai,
-  mockSanPhamBanChay,
-} from "@/features/dashboard/data/mock";
+  layThongKeTongHopApi,
+  type DuLieuThongKeTongHop,
+} from "@/features/dashboard/services/statistics.service";
 import { formatVND } from "@/lib/utils";
 
 type Range = "7" | "30" | "90";
 
-function createRevenueData(days: number) {
-  const endDate = new Date("2026-11-04T12:00:00");
-  return Array.from({ length: days }, (_, index) => {
-    const date = new Date(endDate);
-    date.setDate(endDate.getDate() - (days - index - 1));
-    const base = 7_500_000 + ((index * 7_319_337 + 4_205_000) % 21_000_000);
-    return {
-      ngay: `${String(date.getDate()).padStart(2, "0")}/${String(
-        date.getMonth() + 1
-      ).padStart(2, "0")}`,
-      doanhThu: base,
-      donHang: 5 + ((index * 13 + 3) % 19),
-    };
-  });
-}
-
 export default function AdminStatisticsPage() {
   const [range, setRange] = useState<Range>("7");
-  const numericDays = Number(range);
-  const revenue = useMemo(() => createRevenueData(numericDays), [numericDays]);
-  const totalRevenue = revenue.reduce((sum, item) => sum + item.doanhThu, 0);
-  const totalOrders = revenue.reduce((sum, item) => sum + item.donHang, 0);
+  const [thongKe, setThongKe] = useState<DuLieuThongKeTongHop | null>(null);
+
+  const numericDays: number = Number(range);
+
+  useEffect(
+    function () {
+      async function taiDuLieuThongKe() {
+        try {
+          const duLieu = await layThongKeTongHopApi(numericDays);
+          setThongKe(duLieu);
+        } catch (error) {
+          console.error("Không thể tải dữ liệu thống kê:", error);
+        }
+      }
+      taiDuLieuThongKe();
+    },
+    [numericDays]
+  );
+
+  const revenue = thongKe?.doanhThuTheoNgay ?? [];
+  const donTheoTrangThai = thongKe?.donTheoTrangThai ?? [];
+  const sanPhamBanChay = thongKe?.sanPhamBanChay ?? [];
+
+  let totalRevenue: number = 0;
+  let totalOrders: number = 0;
+  for (let i = 0; i < revenue.length; i = i + 1) {
+    totalRevenue = totalRevenue + revenue[i].doanhThu;
+    totalOrders = totalOrders + revenue[i].donHang;
+  }
+
+  let soDonHopLe: number = 0;
+  for (let i = 0; i < donTheoTrangThai.length; i = i + 1) {
+    if (donTheoTrangThai[i].trangThai !== "Đã hủy") {
+      soDonHopLe = soDonHopLe + donTheoTrangThai[i].soLuong;
+    }
+  }
+
+  let giaTriTrungBinhDon: number = 0;
+  if (soDonHopLe > 0) {
+    giaTriTrungBinhDon = Math.round(totalRevenue / soDonHopLe);
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-900">
-              Thống kê doanh thu & sản lượng
-            </h2>
-            <Badge variant="warning" size="sm">
-              Dữ liệu mẫu
-            </Badge>
-          </div>
+          <h2 className="text-xl font-bold text-slate-900">
+            Thống kê doanh thu &amp; sản lượng
+          </h2>
           <p className="mt-1 text-sm text-slate-600">
             Phân tích biến động doanh thu, số lượng đơn hàng và danh mục bán chạy theo kỳ.
           </p>
@@ -66,7 +81,9 @@ export default function AdminStatisticsPage() {
         <Tabs
           variant="pills"
           activeKey={range}
-          onChange={(k) => setRange(k as Range)}
+          onChange={function (k) {
+            setRange(k as Range);
+          }}
           ariaLabel="Chọn khoảng thời gian thống kê"
           items={[
             { key: "7", label: "7 ngày qua" },
@@ -99,7 +116,7 @@ export default function AdminStatisticsPage() {
             Giá trị trung bình mỗi đơn
           </p>
           <p className="mt-2 text-2xl font-bold text-slate-900">
-            {formatVND(totalOrders ? Math.round(totalRevenue / totalOrders) : 0)}
+            {formatVND(giaTriTrungBinhDon)}
           </p>
         </Card>
       </div>
@@ -139,11 +156,17 @@ export default function AdminStatisticsPage() {
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 11, fill: "#475569" }}
-                  tickFormatter={(value: number) => `${value / 1_000_000}tr`}
+                  tickFormatter={function (value: number) {
+                    return value / 1000000 + "tr";
+                  }}
                 />
                 <Tooltip
-                  formatter={(value) => [formatVND(Number(value)), "Doanh thu"]}
-                  labelFormatter={(label) => `Ngày ${label}`}
+                  formatter={function (value) {
+                    return [formatVND(Number(value)), "Doanh thu"];
+                  }}
+                  labelFormatter={function (label) {
+                    return "Ngày " + label;
+                  }}
                 />
                 <Area
                   type="monotone"
@@ -168,7 +191,7 @@ export default function AdminStatisticsPage() {
           <div className="mt-6 h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={mockDonTheoTrangThai}
+                data={donTheoTrangThai}
                 layout="vertical"
                 margin={{ top: 8, right: 24, left: 8, bottom: 0 }}
               >
@@ -187,7 +210,11 @@ export default function AdminStatisticsPage() {
                   axisLine={false}
                   tick={{ fontSize: 12, fill: "#334155" }}
                 />
-                <Tooltip formatter={(v) => [`${v} đơn`, "Số lượng"]} />
+                <Tooltip
+                  formatter={function (v) {
+                    return [v + " đơn", "Số lượng"];
+                  }}
+                />
                 <Bar
                   dataKey="soLuong"
                   name="Số đơn"
@@ -210,7 +237,7 @@ export default function AdminStatisticsPage() {
         <div className="mt-6 h-72">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
-              data={mockSanPhamBanChay}
+              data={sanPhamBanChay}
               layout="vertical"
               margin={{ top: 8, right: 24, left: 8, bottom: 0 }}
             >
@@ -229,7 +256,11 @@ export default function AdminStatisticsPage() {
                 axisLine={false}
                 tick={{ fontSize: 12, fill: "#334155" }}
               />
-              <Tooltip formatter={(v) => [`${v} sản phẩm`, "Đã bán"]} />
+              <Tooltip
+                formatter={function (v) {
+                  return [v + " sản phẩm", "Đã bán"];
+                }}
+              />
               <Bar
                 dataKey="soLuong"
                 name="Đã bán"

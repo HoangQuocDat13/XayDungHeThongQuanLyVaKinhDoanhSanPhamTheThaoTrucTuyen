@@ -1,8 +1,4 @@
-// ============================================================
-// UTILITY FUNCTIONS
-// ============================================================
 
-/** Merge CSS class names, filtering out falsy values */
 export function cn(...classes: (string | undefined | null | false | 0)[]) {
   return classes.filter(Boolean).join(" ");
 }
@@ -127,15 +123,34 @@ export const TRANG_THAI_THANH_TOAN_VARIANTS: Record<
   HOAN_TIEN: "info",
 };
 
-export function getTrangThaiThanhToanLabel(trangThai: string): string {
+export function getTrangThaiThanhToanLabel(
+  trangThai: string,
+  maGiaoDich?: string | null
+): string {
+  if (
+    trangThai === "CHUA_THANH_TOAN" &&
+    maGiaoDich !== undefined &&
+    maGiaoDich !== null &&
+    maGiaoDich.trim() !== ""
+  ) {
+    return "Chờ xác nhận thanh toán";
+  }
   return (
     TRANG_THAI_THANH_TOAN_LABELS[trangThai as TrangThaiThanhToan] ?? trangThai
   );
 }
-
 export function getTrangThaiThanhToanVariant(
-  trangThai: string
+  trangThai: string,
+  maGiaoDich?: string | null
 ): BadgeVariant {
+  if (
+    trangThai === "CHUA_THANH_TOAN" &&
+    maGiaoDich !== undefined &&
+    maGiaoDich !== null &&
+    maGiaoDich.trim() !== ""
+  ) {
+    return "info";
+  }
   return (
     TRANG_THAI_THANH_TOAN_VARIANTS[trangThai as TrangThaiThanhToan] ??
     "default"
@@ -162,13 +177,13 @@ export const TRANG_THAI_DOI_TRA_LABELS: Record<TrangThaiDoiTra, string> = {
 };
 
 export const TRANG_THAI_DOI_TRA_VARIANTS: Record<TrangThaiDoiTra, BadgeVariant> =
-  {
-    CHO_DUYET: "warning",
-    DA_PHE_DUYET: "primary",
-    TU_CHOI: "danger",
-    DANG_XU_LY: "info",
-    HOAN_TAT: "success",
-  };
+{
+  CHO_DUYET: "warning",
+  DA_PHE_DUYET: "primary",
+  TU_CHOI: "danger",
+  DANG_XU_LY: "info",
+  HOAN_TAT: "success",
+};
 
 export function getTrangThaiDoiTraLabel(trangThai: string): string {
   return TRANG_THAI_DOI_TRA_LABELS[trangThai as TrangThaiDoiTra] ?? trangThai;
@@ -205,9 +220,38 @@ export function getVaiTroVariant(vaiTro: string): BadgeVariant {
 export function getPhuongThucThanhToanLabel(phuongThuc: string): string {
   const labels: Record<string, string> = {
     COD: "Thanh toán khi nhận hàng",
-    TRUYEN_TUYEN: "Thanh toán trực tuyến",
+    TRUYEN_TUYEN: "Thanh toán qua VNPay",
   };
   return labels[phuongThuc] ?? phuongThuc;
+}
+
+export function getTrangThaiGhnLabel(status?: string | null): string {
+  if (!status) return "Chưa bàn giao GHN";
+  const key = status.toLowerCase();
+  const labels: Record<string, string> = {
+    ready_to_pick: "Chờ bưu tá GHN lấy hàng",
+    picking: "Bưu tá GHN đang đến lấy hàng",
+    money_collect_picking: "Đang tương tác với người gửi",
+    picked: "GHN đã lấy hàng thành công",
+    storing: "Đang lưu tại kho phân loại GHN",
+    transporting: "Đang luân chuyển giữa các kho GHN",
+    sorting: "Đang phân loại tại bưu cục giao",
+    delivering: "Bưu tá GHN đang giao hàng",
+    money_collect_delivering: "Đang giao hàng & thu hộ COD",
+    delivered: "GHN giao hàng thành công",
+    delivery_fail: "Giao hàng thất bại (hẹn giao lại)",
+    waiting_to_return: "Chờ chuyển hoàn về kho",
+    return: "Đang chuyển hoàn về kho",
+    return_transporting: "Hàng hoàn đang luân chuyển",
+    return_sorting: "Hàng hoàn đang phân loại",
+    returning: "Đang trả hàng hoàn về kho",
+    returned: "Đã hoàn hàng về kho thành công",
+    cancel: "Vận đơn GHN đã hủy",
+    exception: "Phát sinh ngoại lệ vận chuyển",
+    damage: "Hàng hư hỏng",
+    lost: "Hàng thất lạc",
+  };
+  return labels[key] ?? status;
 }
 
 export function getLoaiDoiTraLabel(loai: string): string {
@@ -232,6 +276,29 @@ export function getGioiTinhLabel(gioiTinh: string): string {
     NU: "Nữ",
   };
   return labels[gioiTinh] ?? gioiTinh;
+}
+
+export function getLoaiSanPhamLabel(loai?: string | null): string {
+  const labels: Record<string, string> = {
+    GIAY: "Giày thể thao",
+    QUAN_AO: "Quần áo thể thao",
+    DUNG_CU: "Dụng cụ thi đấu",
+    PHU_KIEN: "Tất & Phụ kiện bảo hộ",
+  };
+  return loai ? (labels[loai] ?? "Sản phẩm thể thao") : "Giày thể thao";
+}
+
+export function getGoiYKichCoTheoLoaiSanPham(loai?: string | null): string[] {
+  if (loai === "QUAN_AO") {
+    return ["S", "M", "L", "XL", "XXL"];
+  }
+  if (loai === "DUNG_CU") {
+    return ["Size 4", "Size 5", "3U", "4U", "5U", "Tiêu chuẩn"];
+  }
+  if (loai === "PHU_KIEN") {
+    return ["Freesize", "M", "L", "Size 7", "Size 8", "Size 9", "Size 10"];
+  }
+  return ["37", "38", "39", "40", "41", "42", "43", "44"];
 }
 
 // ============================================================
@@ -282,18 +349,6 @@ export function getInitials(hoTen: string): string {
     .toUpperCase();
 }
 
-/** Calculate preview discount for demo coupon codes */
-export function calculateCouponDiscount(
-  code: string | null | undefined,
-  subtotal: number
-): number {
-  if (!code || subtotal <= 0) return 0;
-  const normalized = code.trim().toUpperCase();
-  if (normalized === "SPORTZONE10") return Math.round(subtotal * 0.1);
-  if (normalized === "NEWBIE50") return Math.min(50_000, subtotal);
-  if (normalized === "FLASH1111") return Math.round(subtotal * 0.3);
-  return 0;
-}
 
 /** Convert Vietnamese text to URL-safe slug */
 export function slugifyVi(text: string): string {
@@ -315,7 +370,12 @@ export function isConfiguredImageHost(url: string): boolean {
     const parsed = new URL(url);
     return (
       parsed.protocol === "https:" &&
-      ["picsum.photos", "res.cloudinary.com", "images.unsplash.com"].includes(
+      [
+        "picsum.photos",
+        "res.cloudinary.com",
+        "images.unsplash.com",
+        "lh3.googleusercontent.com",
+      ].includes(
         parsed.hostname
       )
     );

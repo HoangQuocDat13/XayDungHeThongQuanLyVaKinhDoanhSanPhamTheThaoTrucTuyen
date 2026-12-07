@@ -3,15 +3,52 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CartItem } from "@/types";
-
-// MOCK DATA – Cart state uses Zustand persist (localStorage)
-// Replace addItem/removeItem calls with API calls when backend is ready
+import {
+  capNhatSoLuongGioHangServerApi,
+  dongBoGioHangLenServerApi,
+  layGioHangServerApi,
+  themVaoGioHangServerApi,
+  xoaKhoiGioHangServerApi,
+  xoaToanBoGioHangServerApi,
+} from "../services/cart.service";
 
 function computeTotals(items: CartItem[]) {
   return {
     totalItems: items.reduce((sum, item) => sum + item.soLuong, 0),
     totalPrice: items.reduce((sum, item) => sum + item.gia * item.soLuong, 0),
   };
+}
+
+function coTokenDangNhap(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const token = localStorage.getItem("sportzone_access_token");
+  return token !== null && token.trim() !== "";
+}
+
+export const PENDING_CART_ACTION_KEY = "sportzone_pending_cart_action";
+
+export interface PendingCartAction {
+  item: CartItem;
+  returnUrl: string;
+}
+
+export function luuSanPhamChoDangNhap(action: PendingCartAction): void {
+  if (typeof window === "undefined") return;
+  sessionStorage.setItem(PENDING_CART_ACTION_KEY, JSON.stringify(action));
+}
+
+export function docVaXoaSanPhamChoDangNhap(): PendingCartAction | null {
+  if (typeof window === "undefined") return null;
+  const raw = sessionStorage.getItem(PENDING_CART_ACTION_KEY);
+  if (!raw) return null;
+  sessionStorage.removeItem(PENDING_CART_ACTION_KEY);
+  try {
+    return JSON.parse(raw) as PendingCartAction;
+  } catch {
+    return null;
+  }
 }
 
 interface CartStore {
@@ -24,11 +61,14 @@ interface CartStore {
   updateQuantity: (bienTheId: string, quantity: number) => void;
   setCouponCode: (code: string | null) => void;
   clearCart: () => void;
+  clearLocalOnly: () => void;
+  fetchServerCart: () => Promise<void>;
+  syncWithServer: () => Promise<void>;
 }
 
 export const useCartStore = create<CartStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [],
       couponCode: null,
       totalItems: 0,
@@ -57,6 +97,20 @@ export const useCartStore = create<CartStore>()(
             ...computeTotals(nextItems),
           };
         });
+
+        if (coTokenDangNhap()) {
+          themVaoGioHangServerApi({
+            bienTheId: item.bienTheId,
+            soLuong: item.soLuong,
+          })
+            .then((ketQua) => {
+              set({
+                items: ketQua.danhSachGioHang,
+                ...computeTotals(ketQua.danhSachGioHang),
+              });
+            })
+            .catch(() => {});
+        }
       },
 
       removeItem: (bienTheId) => {
@@ -69,6 +123,17 @@ export const useCartStore = create<CartStore>()(
             ...computeTotals(nextItems),
           };
         });
+
+        if (coTokenDangNhap()) {
+          xoaKhoiGioHangServerApi(bienTheId)
+            .then((ketQua) => {
+              set({
+                items: ketQua.danhSachGioHang,
+                ...computeTotals(ketQua.danhSachGioHang),
+              });
+            })
+            .catch(() => {});
+        }
       },
 
       updateQuantity: (bienTheId, quantity) => {
@@ -85,17 +150,78 @@ export const useCartStore = create<CartStore>()(
             ...computeTotals(nextItems),
           };
         });
+
+        if (coTokenDangNhap()) {
+          capNhatSoLuongGioHangServerApi(bienTheId, quantity)
+            .then((ketQua) => {
+              set({
+                items: ketQua.danhSachGioHang,
+                ...computeTotals(ketQua.danhSachGioHang),
+              });
+            })
+            .catch(() => {});
+        }
       },
 
       setCouponCode: (code) => set({ couponCode: code }),
 
-      clearCart: () =>
+      clearCart: () => {
+        set({
+          items: [],
+          couponCode: null,
+          totalItems: 0,
+          totalPrice: 0,
+        });
+
+        if (coTokenDangNhap()) {
+          xoaToanBoGioHangServerApi().catch(() => {});
+        }
+      },
+
+      clearLocalOnly: () =>
         set({
           items: [],
           couponCode: null,
           totalItems: 0,
           totalPrice: 0,
         }),
+
+      fetchServerCart: async () => {
+        if (!coTokenDangNhap()) {
+          return;
+        }
+        try {
+          const dsServer = await layGioHangServerApi();
+          set({
+            items: dsServer,
+            ...computeTotals(dsServer),
+          });
+        } catch {
+          // Giữ giỏ hàng hiện tại nếu gián đoạn mạng
+        }
+      },
+
+      syncWithServer: async () => {
+        if (!coTokenDangNhap()) {
+          return;
+        }
+        try {
+          const currentLocalItems = get().items;
+          const ketQua = await dongBoGioHangLenServerApi(
+            currentLocalItems.map((i) => ({
+              bienTheId: i.bienTheId,
+              soLuong: i.soLuong,
+            }))
+          );
+          set({
+            items: ketQua.danhSachGioHang,
+            ...computeTotals(ketQua.danhSachGioHang),
+          });
+        } catch {
+          // Nếu lỗi đồng bộ thì thử tải giỏ hàng từ server
+          await get().fetchServerCart();
+        }
+      },
     }),
     {
       name: "sportzone-cart",

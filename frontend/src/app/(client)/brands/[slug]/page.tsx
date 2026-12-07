@@ -1,12 +1,13 @@
-import { notFound } from "next/navigation";
-import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { ProductListing } from "@/features/catalog/components/product-listing";
-import {
-  getSanPhamByThuongHieu,
-  mockThuongHieu,
-} from "@/features/catalog/data/mock";
+"use client";
 
-function toSlug(value: string) {
+import { use, useEffect, useState } from "react";
+import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { ProductListing } from "@/features/product/components/product-listing";
+import { layDanhSachSanPhamCongKhaiApi } from "@/features/product/services/products.service";
+import { layDanhSachThuongHieuApi } from "@/features/brand/services/brands.service";
+import type { SanPham, ThuongHieu } from "@/types";
+
+function toSlug(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -16,21 +17,63 @@ function toSlug(value: string) {
     .replace(/^-|-$/g, "");
 }
 
-export default async function BrandPage({
+export default function BrandPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
-  const brand = mockThuongHieu.find((item) => toSlug(item.ten) === slug);
-  if (!brand) notFound();
+  const { slug } = use(params);
+
+  const [brand, setBrand] = useState<ThuongHieu | null>(null);
+  const [products, setProducts] = useState<SanPham[]>([]);
+
+  useEffect(
+    function () {
+      async function taiDuLieuThuongHieu() {
+        try {
+          const [dsThuongHieu, tatCaSanPham] = await Promise.all([
+            layDanhSachThuongHieuApi(),
+            layDanhSachSanPhamCongKhaiApi(),
+          ]);
+
+          let thuongHieuTimThay: ThuongHieu | null = null;
+          for (let i = 0; i < dsThuongHieu.length; i = i + 1) {
+            if (toSlug(dsThuongHieu[i].ten) === slug) {
+              thuongHieuTimThay = dsThuongHieu[i];
+              break;
+            }
+          }
+
+          setBrand(thuongHieuTimThay);
+
+          if (thuongHieuTimThay !== null) {
+            const dsSanPhamThuocHang: SanPham[] = [];
+            for (let i = 0; i < tatCaSanPham.length; i = i + 1) {
+              if (tatCaSanPham[i].thuongHieuId === thuongHieuTimThay.id) {
+                dsSanPhamThuocHang.push(tatCaSanPham[i]);
+              }
+            }
+            setProducts(dsSanPhamThuocHang);
+          }
+        } catch (error) {
+          console.error("Không thể tải sản phẩm theo thương hiệu:", error);
+        }
+      }
+
+      taiDuLieuThuongHieu();
+    },
+    [slug]
+  );
+
+  const tenHangHienThi: string =
+    brand !== null ? brand.ten : "Thương hiệu thể thao";
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <Breadcrumb
         items={[
           { label: "Thương hiệu", href: "/brands" },
-          { label: brand.ten },
+          { label: tenHangHienThi },
         ]}
         className="mb-4"
       />
@@ -38,17 +81,14 @@ export default async function BrandPage({
         Thương hiệu chính hãng
       </p>
       <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-        {brand.ten}
+        {tenHangHienThi}
       </h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-        Tuyển tập sản phẩm {brand.ten} chính hãng phù hợp cho luyện tập hằng ngày và thi đấu phong trào.
+        Tuyển tập sản phẩm {tenHangHienThi} chính hãng phù hợp cho luyện tập hằng ngày và thi đấu phong trào.
       </p>
 
       <div className="mt-8">
-        <ProductListing
-          products={getSanPhamByThuongHieu(brand.id)}
-          showBrandFilter={false}
-        />
+        <ProductListing products={products} showBrandFilter={false} />
       </div>
     </section>
   );
