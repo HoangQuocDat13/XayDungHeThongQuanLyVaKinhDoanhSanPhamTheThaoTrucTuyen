@@ -103,7 +103,7 @@ export default function LoginPage() {
 
       // Bước 3: Xử lý giỏ hàng chờ & điều hướng
       await hoanTatSauDangNhap(thongTinUser.vaiTro, ketQua.thongBao);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
       toast.error(thongBaoLoi);
     }
@@ -131,7 +131,7 @@ export default function LoginPage() {
 
       // Bước 3: Xử lý giỏ hàng chờ & điều hướng
       await hoanTatSauDangNhap(thongTinUser.vaiTro, ketQua.thongBao);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
       toast.error(thongBaoLoi);
     } finally {

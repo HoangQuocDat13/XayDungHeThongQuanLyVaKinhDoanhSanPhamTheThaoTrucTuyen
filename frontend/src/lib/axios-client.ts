@@ -58,14 +58,23 @@ axiosClient.interceptors.response.use(
 );
 
 // Hàm hỗ trợ lấy câu thông báo lỗi từ backend trả về
-export function layThongBaoLoiTuBackend(error: any): string {
-    if (error && error.response && error.response.data) {
-        const duLieuLoi = error.response.data;
-        if (Array.isArray(duLieuLoi.message) && duLieuLoi.message.length > 0) {
-            return duLieuLoi.message[0];
-        }
-        if (typeof duLieuLoi.message === "string" && duLieuLoi.message !== "") {
-            return duLieuLoi.message;
+export function layThongBaoLoiTuBackend(error: unknown): string {
+    if (
+        typeof error === "object" &&
+        error !== null &&
+        "response" in error
+    ) {
+        const phanHoi = (
+            error as { response?: { data?: { message?: string | string[] } } }
+        ).response;
+        const duLieuLoi = phanHoi?.data;
+        if (duLieuLoi) {
+            if (Array.isArray(duLieuLoi.message) && duLieuLoi.message.length > 0) {
+                return duLieuLoi.message[0];
+            }
+            if (typeof duLieuLoi.message === "string" && duLieuLoi.message !== "") {
+                return duLieuLoi.message;
+            }
         }
     }
     return "Đã có lỗi xảy ra khi kết nối tới máy chủ";

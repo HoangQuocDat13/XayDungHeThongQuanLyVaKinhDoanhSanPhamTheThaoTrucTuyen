@@ -131,7 +131,7 @@ export default function RegisterPage() {
 
       // Bước 3: Thêm sản phẩm chờ (nếu có) và điều hướng
       await hoanTatSauDangKy(ketQua.thongBao);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
       toast.error(thongBaoLoi);
     }
@@ -155,7 +155,7 @@ export default function RegisterPage() {
       loginStore(thongTinUser, ketQua.accessToken);
 
       await hoanTatSauDangKy(ketQua.thongBao);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const thongBaoLoi: string = layThongBaoLoiTuBackend(error);
       toast.error(thongBaoLoi);
     } finally {
