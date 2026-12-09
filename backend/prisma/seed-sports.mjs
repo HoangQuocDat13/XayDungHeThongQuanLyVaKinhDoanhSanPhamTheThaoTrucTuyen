@@ -14,6 +14,16 @@ if (!dbUrl) {
 }
 
 const parsedDbUrl = new URL(dbUrl);
+const sslParam =
+    parsedDbUrl.searchParams.get('ssl-mode') ||
+    parsedDbUrl.searchParams.get('sslmode') ||
+    parsedDbUrl.searchParams.get('ssl') ||
+    '';
+const canBatSsl =
+    sslParam !== '' &&
+    sslParam.toLowerCase() !== 'false' &&
+    sslParam.toLowerCase() !== 'disabled';
+
 const adapter = new PrismaMariaDb({
     host: parsedDbUrl.hostname,
     port: parsedDbUrl.port ? Number(parsedDbUrl.port) : 3306,
@@ -21,6 +31,7 @@ const adapter = new PrismaMariaDb({
     password: decodeURIComponent(parsedDbUrl.password),
     database: parsedDbUrl.pathname.replace(/^\//, ''),
     allowPublicKeyRetrieval: true,
+    ...(canBatSsl ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 const prisma = new PrismaClient({ adapter });
 
