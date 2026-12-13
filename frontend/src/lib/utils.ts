@@ -238,7 +238,7 @@ export function getTrangThaiGhnLabel(status?: string | null): string {
     sorting: "Đang phân loại tại bưu cục giao",
     delivering: "Bưu tá GHN đang giao hàng",
     money_collect_delivering: "Đang giao hàng & thu hộ COD",
-    delivered: "GHN giao hàng thành công",
+    delivered: "Đã giao hàng thành công – Chờ khách xác nhận",
     delivery_fail: "Giao hàng thất bại (hẹn giao lại)",
     waiting_to_return: "Chờ chuyển hoàn về kho",
     return: "Đang chuyển hoàn về kho",

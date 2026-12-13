@@ -51,7 +51,14 @@ export default function NewReturnPage({
     );
   }
 
-  if (order === null || order.trangThai !== "HOAN_THANH") {
+  const choPhepDoiTra =
+    order !== null &&
+    !order.laDonDoiHang &&
+    (order.trangThai === "HOAN_THANH" ||
+      (order.trangThai === "DANG_VAN_CHUYEN" &&
+        (order.trangThaiVanChuyen ?? "").toLowerCase() === "delivered"));
+
+  if (!choPhepDoiTra) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState

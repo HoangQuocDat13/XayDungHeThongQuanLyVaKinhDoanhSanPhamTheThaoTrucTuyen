@@ -3,6 +3,8 @@ import {
     ForbiddenException,
     Injectable,
     NotFoundException,
+    OnModuleDestroy,
+    OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -18,13 +20,104 @@ import { CreateOrderDto } from './dto/order.dto.js';
 import { GhnService } from './ghn.service.js';
 import { VnpayService } from './vnpay.service.js';
 
+const SO_NGAY_CHO_XAC_NHAN_NHAN_HANG = 3;
+
 @Injectable()
-export class OrdersService {
+export class OrdersService implements OnModuleInit, OnModuleDestroy {
+    private boHenGioTuDongHoanTat: ReturnType<typeof setInterval> | null = null;
+    private lanKiemTraTuDongCuoi = 0;
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly ghnService: GhnService,
         private readonly vnpayService: VnpayService,
     ) { }
+
+    onModuleInit() {
+        // Kiểm tra định kỳ mỗi 15 phút để tự động hoàn tất các đơn quá hạn 3 ngày chờ khách xác nhận
+        void this.tuDongHoanTatDonQuaHanChoXacNhan(true).catch(() => {});
+        this.boHenGioTuDongHoanTat = setInterval(() => {
+            void this.tuDongHoanTatDonQuaHanChoXacNhan(true).catch(() => {});
+        }, 15 * 60 * 1000);
+    }
+
+    onModuleDestroy() {
+        if (this.boHenGioTuDongHoanTat) {
+            clearInterval(this.boHenGioTuDongHoanTat);
+            this.boHenGioTuDongHoanTat = null;
+        }
+    }
+
+    // Tự động chuyển các đơn đã giao thành công (delivered) quá 3 ngày sang HOAN_THANH nếu khách không bấm xác nhận và không gửi yêu cầu đổi/trả
+    async tuDongHoanTatDonQuaHanChoXacNhan(epChayNgay = false): Promise<void> {
+        const bayGio = Date.now();
+        if (!epChayNgay && bayGio - this.lanKiemTraTuDongCuoi < 60 * 1000) {
+            return;
+        }
+        this.lanKiemTraTuDongCuoi = bayGio;
+
+        const mocQuaHan = new Date(
+            bayGio - SO_NGAY_CHO_XAC_NHAN_NHAN_HANG * 24 * 60 * 60 * 1000,
+        );
+
+        const danhSachQuaHan = await this.prisma.donHang.findMany({
+            where: {
+                trangThai: TrangThaiDon.DANG_VAN_CHUYEN,
+                trangThaiVanChuyen: 'delivered',
+                ngayCapNhat: { lte: mocQuaHan },
+                OR: [
+                    { yeuCauDoiTra: { is: null } },
+                    { yeuCauDoiTra: { is: { trangThai: TrangThaiDoiTra.TU_CHOI } } },
+                ],
+            },
+            include: { thanhToan: true },
+        });
+
+        for (let i = 0; i < danhSachQuaHan.length; i = i + 1) {
+            const don = danhSachQuaHan[i];
+            await this.prisma.$transaction(async (prisma) => {
+                const ketQua = await prisma.donHang.updateMany({
+                    where: {
+                        id: don.id,
+                        trangThai: TrangThaiDon.DANG_VAN_CHUYEN,
+                        trangThaiVanChuyen: 'delivered',
+                    },
+                    data: { trangThai: TrangThaiDon.HOAN_THANH },
+                });
+                if (ketQua.count === 0) return;
+
+                if (
+                    don.thanhToan !== null &&
+                    don.thanhToan.phuongThuc === PhuongThucThanhToan.COD &&
+                    don.thanhToan.trangThai ===
+                        TrangThaiThanhToan.CHUA_THANH_TOAN
+                ) {
+                    await prisma.thanhToan.update({
+                        where: { id: don.thanhToan.id },
+                        data: {
+                            trangThai: TrangThaiThanhToan.DA_THANH_TOAN,
+                            maGiaoDich: don.maVanDon
+                                ? 'GHN-COD-' + don.maVanDon
+                                : don.thanhToan.maGiaoDich,
+                            ngayThanhToan:
+                                don.thanhToan.ngayThanhToan ?? new Date(),
+                        },
+                    });
+                }
+
+                await prisma.lichSuTrangThaiDon.create({
+                    data: {
+                        donHangId: don.id,
+                        trangThai: TrangThaiDon.HOAN_THANH,
+                        ghiChu:
+                            'Hệ thống tự động hoàn tất đơn hàng do quá thời hạn ' +
+                            SO_NGAY_CHO_XAC_NHAN_NHAN_HANG +
+                            ' ngày kiểm tra kể từ khi giao hàng thành công.',
+                    },
+                });
+            });
+        }
+    }
 
     uocTinhKhoiLuongGram(loaiSanPham?: LoaiSanPham | null): number {
         if (loaiSanPham === LoaiSanPham.GIAY) return 800;
@@ -517,6 +610,7 @@ export class OrdersService {
 
     // 2. Lấy danh sách đơn hàng của Khách hàng đang đăng nhập: GET /orders/my-orders
     async layDanhSachDonCuaKhach(taiKhoanId: string) {
+        await this.tuDongHoanTatDonQuaHanChoXacNhan();
         const taiKhoan = await this.prisma.taiKhoan.findUnique({
             where: { id: taiKhoanId },
             include: { nguoiDung: true },
@@ -545,6 +639,7 @@ export class OrdersService {
         vaiTro: string,
         donHangId: string,
     ) {
+        await this.tuDongHoanTatDonQuaHanChoXacNhan();
         const donHang = await this.prisma.donHang.findUnique({
             where: { id: donHangId },
             include: this.layCauHinhIncludeDonHang(),
@@ -771,7 +866,7 @@ export class OrdersService {
 
         const donHang = await this.prisma.donHang.findUnique({
             where: { id: donHangId },
-            include: { thanhToan: true },
+            include: { thanhToan: true, yeuCauDoiTra: true },
         });
 
         if (donHang === null) {
@@ -795,7 +890,16 @@ export class OrdersService {
             (donHang.trangThaiVanChuyen ?? '').toLowerCase() !== 'delivered'
         ) {
             throw new BadRequestException(
-                'Đơn hàng đang được Giao Hàng Nhanh vận chuyển. Trạng thái Hoàn thành sẽ tự động cập nhật ngay khi bưu tá GHN xác nhận giao thành công.',
+                'Đơn vị vận chuyển chưa xác nhận giao hàng thành công nên nút xác nhận chưa được mở khóa.',
+            );
+        }
+
+        if (
+            donHang.yeuCauDoiTra !== null &&
+            donHang.yeuCauDoiTra.trangThai !== TrangThaiDoiTra.TU_CHOI
+        ) {
+            throw new BadRequestException(
+                'Đơn hàng đang có yêu cầu đổi/trả nên không thể xác nhận hoàn tất.',
             );
         }
 
@@ -823,6 +927,9 @@ export class OrdersService {
                     where: { id: donHang.thanhToan.id },
                     data: {
                         trangThai: TrangThaiThanhToan.DA_THANH_TOAN,
+                        maGiaoDich: donHang.maVanDon
+                            ? 'GHN-COD-' + donHang.maVanDon
+                            : donHang.thanhToan.maGiaoDich,
                         ngayThanhToan:
                             donHang.thanhToan.ngayThanhToan ?? new Date(),
                     },

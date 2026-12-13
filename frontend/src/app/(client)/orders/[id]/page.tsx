@@ -174,28 +174,41 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
-      {order.trangThai === "DANG_VAN_CHUYEN" && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200 bg-primary-50/70 p-5">
-          <div>
-            <p className="text-sm font-bold text-slate-900">
-              Đơn hàng đang trên đường giao đến bạn!
-            </p>
-            <p className="mt-1 text-xs text-slate-600">
-              {order.maVanDon
-                ? "Kiện hàng đang được vận chuyển tới địa chỉ nhận hàng của bạn."
-                : "Nếu bạn đã nhận và kiểm tra kiện hàng thành công, hãy bấm xác nhận để hoàn tất đơn hàng."}
-            </p>
-          </div>
-          {!order.maVanDon && (
-            <Button
-              leftIcon={<CheckCircle2 size={17} />}
-              onClick={() => setConfirmReceivedModalOpen(true)}
-            >
-              Đã nhận được hàng
-            </Button>
-          )}
-        </div>
-      )}
+      {order.trangThai === "DANG_VAN_CHUYEN" &&
+        (() => {
+          const daGiaoThanhCong =
+            !order.maVanDon ||
+            (order.trangThaiVanChuyen ?? "").toLowerCase() === "delivered";
+          const coYeuCauDoiTraDangXuLy = Boolean(
+            returnRequest && returnRequest.trangThai !== "TU_CHOI"
+          );
+
+          return (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200 bg-primary-50/70 p-5">
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  {daGiaoThanhCong
+                    ? "Đơn hàng đã được giao thành công!"
+                    : "Đơn hàng đang trên đường giao đến bạn"}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {daGiaoThanhCong
+                    ? "Vui lòng kiểm tra kiện hàng và bấm xác nhận. Nếu sau 3 ngày bạn không xác nhận và không gửi yêu cầu đổi/trả, đơn hàng sẽ tự động hoàn tất."
+                    : "Nút xác nhận sẽ được mở khóa ngay khi đơn vị vận chuyển báo giao hàng thành công."}
+                </p>
+              </div>
+              {!coYeuCauDoiTraDangXuLy && (
+                <Button
+                  disabled={!daGiaoThanhCong}
+                  leftIcon={<CheckCircle2 size={17} />}
+                  onClick={() => setConfirmReceivedModalOpen(true)}
+                >
+                  Đã nhận được hàng
+                </Button>
+              )}
+            </div>
+          );
+        })()}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">
         <div className="lg:col-span-8 space-y-6">
@@ -458,6 +471,12 @@ export default function OrderDetailPage() {
               const trangThaiGhn = (
                 order.trangThaiVanChuyen ?? ""
               ).toLowerCase();
+              const daGiaoThanhCong =
+                order.trangThai === "DANG_VAN_CHUYEN" &&
+                (!order.maVanDon || trangThaiGhn === "delivered");
+              const coYeuCauDoiTraDangXuLy = Boolean(
+                returnRequest && returnRequest.trangThai !== "TU_CHOI"
+              );
               const daGiaoChoBuuTa =
                 Boolean(order.maVanDon) &&
                 ![
@@ -466,20 +485,74 @@ export default function OrderDetailPage() {
                   "picking",
                   "money_collect_picking",
                 ].includes(trangThaiGhn);
-              const choPhepKhachTuXacNhanNhanHang =
-                order.trangThai === "DANG_VAN_CHUYEN" && !order.maVanDon;
+
+              if (daGiaoThanhCong) {
+                return (
+                  <div className="space-y-3">
+                    {!coYeuCauDoiTraDangXuLy && (
+                      <div className="space-y-1.5">
+                        <Button
+                          fullWidth
+                          loading={dangXacNhanNhanHang}
+                          leftIcon={<CheckCircle2 size={17} />}
+                          onClick={() => setConfirmReceivedModalOpen(true)}
+                        >
+                          Đã nhận được hàng
+                        </Button>
+                        <p className="text-[11px] text-slate-500 text-center">
+                          Nếu sau 3 ngày không xác nhận và không gửi đổi/trả, đơn hàng sẽ tự động hoàn tất.
+                        </p>
+                      </div>
+                    )}
+
+                    {!order.laDonDoiHang &&
+                      (!returnRequest ? (
+                        <Link
+                          href={`/returns/new/${order.id}`}
+                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary bg-white px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary-50"
+                        >
+                          <RefreshCw size={16} aria-hidden="true" />
+                          <span>Yêu cầu đổi / trả hàng &amp; hoàn tiền</span>
+                        </Link>
+                      ) : (
+                        <div className="space-y-2">
+                          <Link
+                            href={`/returns/${returnRequest.id}`}
+                            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary bg-white px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary-50"
+                          >
+                            <RefreshCw size={16} aria-hidden="true" />
+                            <span>Xem tiến trình đổi / trả</span>
+                          </Link>
+                          {returnRequest.trangThai === "TU_CHOI" && (
+                            <Link
+                              href={`/returns/new/${order.id}`}
+                              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
+                            >
+                              <RefreshCw size={16} aria-hidden="true" />
+                              <span>Gửi lại yêu cầu đổi / trả mới</span>
+                            </Link>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                );
+              }
 
               return (
                 <div className="space-y-3">
-                  {choPhepKhachTuXacNhanNhanHang && (
-                    <Button
-                      fullWidth
-                      loading={dangXacNhanNhanHang}
-                      leftIcon={<CheckCircle2 size={17} />}
-                      onClick={() => setConfirmReceivedModalOpen(true)}
-                    >
-                      Đã nhận được hàng
-                    </Button>
+                  {order.trangThai === "DANG_VAN_CHUYEN" && (
+                    <div className="space-y-1.5">
+                      <Button
+                        fullWidth
+                        disabled
+                        leftIcon={<CheckCircle2 size={17} />}
+                      >
+                        Đã nhận được hàng
+                      </Button>
+                      <p className="text-[11px] text-slate-500 text-center">
+                        Nút xác nhận sẽ mở khóa khi đơn vị vận chuyển báo giao hàng thành công.
+                      </p>
+                    </div>
                   )}
 
                   {daGiaoChoBuuTa ? (
@@ -489,8 +562,8 @@ export default function OrderDetailPage() {
                         <span>Đơn hàng đang được Giao Hàng Nhanh vận chuyển</span>
                       </p>
                       <p className="leading-relaxed text-slate-600">
-                        Kiện hàng đã rời khỏi kho nên không thể hủy trực tuyến. Trạng thái sẽ tự động chuyển sang{" "}
-                        <strong>Hoàn thành</strong> ngay khi bưu tá xác nhận giao thành công.
+                        Kiện hàng đã rời khỏi kho nên không thể hủy trực tuyến. Khi bưu tá xác nhận giao thành công, bạn sẽ có thể bấm{" "}
+                        <strong>Đã nhận được hàng</strong> hoặc gửi yêu cầu đổi/trả.
                       </p>
                     </div>
                   ) : thongTinYeuCauHuy.dangChoDuyetHuy ? (

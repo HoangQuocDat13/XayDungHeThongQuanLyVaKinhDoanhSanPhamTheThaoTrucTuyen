@@ -539,7 +539,7 @@ export class GhnService {
             sorting: 'Hàng đang được phân loại tại bưu cục giao',
             delivering: 'Bưu tá GHN đang giao hàng đến người nhận',
             money_collect_delivering: 'Bưu tá GHN đang giao hàng và thu hộ COD',
-            delivered: 'GHN đã giao hàng thành công',
+            delivered: 'GHN đã giao hàng thành công – Chờ khách xác nhận',
             delivery_fail: 'GHN giao hàng thất bại (Khách không nghe máy / hẹn giao lại)',
             waiting_to_return: 'Đang chờ chuyển hoàn về kho SportZone',
             return: 'Đang chuyển hoàn đơn hàng về kho SportZone',
@@ -561,7 +561,8 @@ export class GhnService {
             return {
                 trangThaiGhn: status,
                 tenTrangThaiGhn,
-                trangThaiDonHeThong: TrangThaiDon.HOAN_THANH,
+                // Shipper giao thành công chỉ kích hoạt nút "Đã nhận được hàng" bên khách, chưa tự nhảy HOAN_THANH ngay
+                trangThaiDonHeThong: TrangThaiDon.DANG_VAN_CHUYEN,
                 laGiaoThatBai: false,
                 laHoanHuy: false,
             };

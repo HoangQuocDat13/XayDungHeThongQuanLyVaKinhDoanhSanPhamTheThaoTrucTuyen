@@ -249,7 +249,14 @@ export class ReturnsService {
             );
         }
 
-        if (donHang.trangThai !== TrangThaiDon.HOAN_THANH) {
+        const daGiaoThanhCongChoXacNhan =
+            donHang.trangThai === TrangThaiDon.DANG_VAN_CHUYEN &&
+            (donHang.trangThaiVanChuyen ?? '').toLowerCase() === 'delivered';
+
+        if (
+            donHang.trangThai !== TrangThaiDon.HOAN_THANH &&
+            !daGiaoThanhCongChoXacNhan
+        ) {
             throw new BadRequestException(
                 'Chỉ có thể gửi yêu cầu đổi/trả cho đơn hàng đã giao thành công',
             );

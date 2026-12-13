@@ -45,7 +45,7 @@ import type { DonHang, TrangThaiDon } from "@/types";
 export const NEXT_STATUS_OPTIONS: Record<TrangThaiDon, TrangThaiDon[]> = {
     CHO_XAC_NHAN: ["DANG_CHUAN_BI", "DA_HUY"],
     DANG_CHUAN_BI: ["DANG_VAN_CHUYEN", "DA_HUY"],
-    DANG_VAN_CHUYEN: ["HOAN_THANH", "DA_HUY"],
+    DANG_VAN_CHUYEN: ["DA_HUY"],
     HOAN_THANH: [],
     DA_HUY: [],
 };
@@ -166,7 +166,13 @@ export function AdminOrderDetailModal({
         }
     }
 
-    const allowedNextStatuses = order ? NEXT_STATUS_OPTIONS[order.trangThai] : [];
+    const daGiaoThanhCongChoKhachXacNhan =
+        order?.trangThai === "DANG_VAN_CHUYEN" &&
+        (order?.trangThaiVanChuyen ?? "").toLowerCase() === "delivered";
+    const allowedNextStatuses =
+        !order || daGiaoThanhCongChoKhachXacNhan
+            ? []
+            : NEXT_STATUS_OPTIONS[order.trangThai];
     const yeuCauHuy = order ? kiemTraYeuCauHuyDon(order) : null;
 
     return (
@@ -514,6 +520,17 @@ export function AdminOrderDetailModal({
                                         </Button>
                                     </div>
                                 </form>
+                            ) : daGiaoThanhCongChoKhachXacNhan ? (
+                                <div className="rounded-2xl border border-teal-200 bg-primary-50/50 p-6 text-sm text-slate-700 space-y-1.5">
+                                    <p className="font-semibold text-slate-900">
+                                        Đã giao hàng thành công – Chờ khách xác nhận
+                                    </p>
+                                    <p className="leading-relaxed">
+                                        Người bán không có quyền bấm Hoàn thành. Đơn hàng sẽ tự động chuyển sang{" "}
+                                        <strong>Hoàn thành</strong> ngay khi khách hàng bấm{" "}
+                                        <strong>Đã nhận được hàng</strong> hoặc sau 3 ngày nếu không có yêu cầu đổi/trả.
+                                    </p>
+                                </div>
                             ) : (
                                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">
                                     <p className="font-semibold text-slate-900">

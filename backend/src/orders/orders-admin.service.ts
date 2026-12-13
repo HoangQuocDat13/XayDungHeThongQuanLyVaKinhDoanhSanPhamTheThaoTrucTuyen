@@ -23,8 +23,8 @@ const QUY_TAC_CHUYEN_TRANG_THAI_DON: Record<TrangThaiDon, TrangThaiDon[]> = {
         TrangThaiDon.DANG_VAN_CHUYEN,
         TrangThaiDon.DA_HUY,
     ],
+    // Người bán không có quyền bấm Hoàn thành: chỉ khách xác nhận "Đã nhận được hàng" (sau khi GHN giao thành công) hoặc hệ thống tự hoàn tất sau 3 ngày
     [TrangThaiDon.DANG_VAN_CHUYEN]: [
-        TrangThaiDon.HOAN_THANH,
         TrangThaiDon.DA_HUY,
     ],
     [TrangThaiDon.HOAN_THANH]: [],
@@ -41,6 +41,7 @@ export class OrdersAdminService {
 
     // 1. Lấy toàn bộ đơn hàng cho trang Admin: GET /orders/admin/all
     async layTatCaDonHangAdmin() {
+        await this.ordersService.tuDongHoanTatDonQuaHanChoXacNhan();
         const danhSach = await this.prisma.donHang.findMany({
             include: this.ordersService.layCauHinhIncludeDonHang(),
             orderBy: { ngayTao: 'desc' },
@@ -76,6 +77,21 @@ export class OrdersAdminService {
         ) {
             throw new BadRequestException(
                 'Đơn hàng đã hoàn thành hoặc đã hủy nên không thể đổi trạng thái tiếp',
+            );
+        }
+
+        if (duLieu.trangThai === TrangThaiDon.HOAN_THANH) {
+            throw new BadRequestException(
+                'Người bán không có quyền xác nhận hoàn thành đơn hàng. Đơn hàng sẽ hoàn tất khi khách hàng bấm "Đã nhận được hàng" hoặc tự động sau 3 ngày kể từ khi giao thành công.',
+            );
+        }
+
+        if (
+            donHang.trangThai === TrangThaiDon.DANG_VAN_CHUYEN &&
+            (donHang.trangThaiVanChuyen ?? '').toLowerCase() === 'delivered'
+        ) {
+            throw new BadRequestException(
+                'Đơn hàng đã được giao thành công và đang chờ khách hàng xác nhận nhận hàng, không thể cập nhật thủ công.',
             );
         }
 
