@@ -876,6 +876,42 @@ async function main() {
         console.log('⚠️ Chưa có tài khoản Quản trị viên/Nhân viên trong DB nên tạm bỏ qua seed tin tức.');
     }
 
+    console.log('6. Đồng bộ 3 Nhà cung cấp / Nhà phân phối thể thao mẫu...');
+    const DANH_SACH_NHA_CUNG_CAP = [
+        {
+            ten: 'Công ty TNHH Phân phối Thể thao Nike & Adidas Việt Nam',
+            maSoThue: '0301245678',
+            soDienThoai: '02838221199',
+            email: 'supply@sportdist-vn.com',
+            diaChi: 'Tầng 8, Tòa nhà Lim Tower, Quận 1, TP. Hồ Chí Minh',
+            ghiChu: 'Nhà phân phối chính hãng giày chạy bộ & bóng đá',
+        },
+        {
+            ten: 'Công ty Cổ phần Thiết bị Cầu lông & Bóng chuyền Á Châu',
+            maSoThue: '0314567890',
+            soDienThoai: '02839112233',
+            email: 'order@asiansports.vn',
+            diaChi: '245 Lý Thường Kiệt, Quận 11, TP. Hồ Chí Minh',
+            ghiChu: 'Chuyên nhập khẩu vợt Yonex, Lining, giày Mizuno & Asics (có CO/CQ)',
+        },
+        {
+            ten: 'Công ty TNHH Thương mại Dụng cụ Thể thao Sài Gòn',
+            maSoThue: '0309876543',
+            soDienThoai: '02837556688',
+            email: 'kinhdoanh@saigonsport.vn',
+            diaChi: '88 Nguyễn Hữu Thọ, Quận 7, TP. Hồ Chí Minh',
+            ghiChu: 'Phân phối phụ kiện, trang phục & bóng thi đấu chuẩn FIFA/FIVB',
+        },
+    ];
+
+    for (const ncc of DANH_SACH_NHA_CUNG_CAP) {
+        await prisma.nhaCungCap.upsert({
+            where: { maSoThue: ncc.maSoThue },
+            update: {},
+            create: ncc,
+        });
+    }
+
     const tongSanPhamHienCo = await prisma.sanPham.count();
     const tongTinTucHienCo = await prisma.tinTuc.count();
     console.log(

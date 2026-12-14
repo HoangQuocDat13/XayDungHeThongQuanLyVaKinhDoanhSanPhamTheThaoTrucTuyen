@@ -16,6 +16,7 @@ import {
   Newspaper,
   BarChart2,
   Dumbbell,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
   X,
@@ -49,6 +50,7 @@ const navGroups: NavGroup[] = [
     group: "Danh mục",
     items: [
       { label: "Sản phẩm & Biến thể", href: "/admin/products", icon: Package },
+      { label: "Kho & Nhập hàng", href: "/admin/inventory", icon: ClipboardList },
       { label: "Thương hiệu", href: "/admin/brands", icon: Tag },
       { label: "Môn thể thao", href: "/admin/sports", icon: Dumbbell },
       { label: "Khuyến mãi", href: "/admin/promotions", icon: Gift },

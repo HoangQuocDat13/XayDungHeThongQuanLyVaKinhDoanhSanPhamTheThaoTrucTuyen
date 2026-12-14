@@ -18,6 +18,7 @@ import { NewsModule } from './news/news.module.js';
 import { StatisticsModule } from './statistics/statistics.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { AiModule } from './ai/ai.module.js';
     NewsModule,
     StatisticsModule,
     AiModule,
+    InventoryModule,
   ],
   controllers: [AppController],
   providers: [AppService],

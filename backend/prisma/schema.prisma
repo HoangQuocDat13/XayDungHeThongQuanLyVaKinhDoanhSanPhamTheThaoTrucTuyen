@@ -72,6 +72,7 @@ model NguoiDung {
   doiTraDaXuLy     YeuCauDoiTra[]        @relation("NhanVienXuLyDoiTra")
   lichSuCapNhatDon LichSuTrangThaiDon[]
   lichSuTonKho     LichSuTonKho[]
+  phieuNhapKho     PhieuNhapKho[]
   tinTuc           TinTuc[]
 
   @@map("nguoi_dung")
@@ -170,11 +171,12 @@ model BienTheSanPham {
 
   sanPham    SanPham @relation(fields: [sanPhamId], references: [id], onDelete: Cascade)
 
-  chiTietDon   ChiTietDonHang[]
-  gioHang      GioHang[]
-  doiTraTu     ChiTietDoiTra[] @relation("BienTheCanDoiTra")
-  doiTraSang   ChiTietDoiTra[] @relation("BienTheDoiSang")
-  lichSuTonKho LichSuTonKho[]
+  chiTietDon       ChiTietDonHang[]
+  gioHang          GioHang[]
+  doiTraTu         ChiTietDoiTra[]    @relation("BienTheCanDoiTra")
+  doiTraSang       ChiTietDoiTra[]    @relation("BienTheDoiSang")
+  lichSuTonKho     LichSuTonKho[]
+  chiTietPhieuNhap ChiTietPhieuNhap[]
 
   @@unique([sanPhamId, kichCo, mauSac])
   @@map("bien_the_san_pham")
@@ -195,14 +197,68 @@ model LichSuTonKho {
   soLuongThayDoi Int             // Số dương (+) khi cộng kho, số âm (-) khi trừ kho
   tonSauKhiDoi   Int             // Số lượng tồn kho ngay sau khi thay đổi
   donHangId      String?
+  phieuNhapId    String?         // Liên kết tới phiếu nhập kho (nếu nhập theo lô có chứng từ)
   ghiChu         String?
   nhanVienId     String?
   thoiDiem       DateTime        @default(now())
 
   bienThe        BienTheSanPham  @relation(fields: [bienTheId], references: [id], onDelete: Cascade)
   nhanVien       NguoiDung?      @relation(fields: [nhanVienId], references: [id], onDelete: SetNull)
+  phieuNhap      PhieuNhapKho?   @relation(fields: [phieuNhapId], references: [id], onDelete: SetNull)
 
   @@map("lich_su_ton_kho")
+}
+
+// ==========================================
+// 2B. QUẢN LÝ NHÀ CUNG CẤP & PHIẾU NHẬP KHO
+// ==========================================
+model NhaCungCap {
+  id          String         @id @default(uuid())
+  ten         String
+  maSoThue    String?        @unique
+  soDienThoai String?
+  email       String?
+  diaChi      String?
+  ghiChu      String?
+  kichHoat    Boolean        @default(true)
+  ngayTao     DateTime       @default(now())
+  ngayCapNhat DateTime       @updatedAt
+
+  phieuNhap   PhieuNhapKho[]
+
+  @@map("nha_cung_cap")
+}
+
+model PhieuNhapKho {
+  id           String             @id @default(uuid())
+  maPhieuNhap  String             @unique
+  nhaCungCapId String
+  nhanVienId   String?
+  soHoaDon     String?            // Số hóa đơn GTGT / Số tờ khai hải quan
+  anhChungTu   String?            // Ảnh/tệp hóa đơn chứng từ lưu trên Cloudinary
+  tongTienNhap Decimal            @db.Decimal(14, 0)
+  ghiChu       String?
+  ngayNhap     DateTime           @default(now())
+
+  nhaCungCap   NhaCungCap         @relation(fields: [nhaCungCapId], references: [id])
+  nhanVien     NguoiDung?         @relation(fields: [nhanVienId], references: [id], onDelete: SetNull)
+  chiTiet      ChiTietPhieuNhap[]
+  lichSuTonKho LichSuTonKho[]
+
+  @@map("phieu_nhap_kho")
+}
+
+model ChiTietPhieuNhap {
+  id          String         @id @default(uuid())
+  phieuNhapId String
+  bienTheId   String
+  soLuong     Int
+  donGiaNhap  Decimal        @db.Decimal(12, 0)
+
+  phieuNhap   PhieuNhapKho   @relation(fields: [phieuNhapId], references: [id], onDelete: Cascade)
+  bienThe     BienTheSanPham @relation(fields: [bienTheId], references: [id])
+
+  @@map("chi_tiet_phieu_nhap")
 }
 
 // ==========================================

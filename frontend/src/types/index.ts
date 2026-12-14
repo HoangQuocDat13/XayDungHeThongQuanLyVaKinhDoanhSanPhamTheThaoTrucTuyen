@@ -344,6 +344,46 @@ export interface DanhGia {
   nguoiDung?: NguoiDung;
 }
 
+export interface NhaCungCap {
+  id: string;
+  ten: string;
+  maSoThue?: string | null;
+  soDienThoai?: string | null;
+  email?: string | null;
+  diaChi?: string | null;
+  ghiChu?: string | null;
+  kichHoat: boolean;
+  ngayTao: string;
+  ngayCapNhat: string;
+  _count?: {
+    phieuNhap: number;
+  };
+}
+
+export interface ChiTietPhieuNhap {
+  id: string;
+  phieuNhapId: string;
+  bienTheId: string;
+  soLuong: number;
+  donGiaNhap: number;
+  bienThe?: BienTheSanPham & { sanPham?: SanPham };
+}
+
+export interface PhieuNhapKho {
+  id: string;
+  maPhieuNhap: string;
+  nhaCungCapId: string;
+  nhanVienId?: string | null;
+  soHoaDon?: string | null;
+  anhChungTu?: string | null;
+  tongTienNhap: number;
+  ghiChu?: string | null;
+  ngayNhap: string;
+  nhaCungCap?: NhaCungCap;
+  nhanVien?: NguoiDung;
+  chiTiet?: ChiTietPhieuNhap[];
+}
+
 // ============================================================
 // API HELPERS
 // ============================================================
