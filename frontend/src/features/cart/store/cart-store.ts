@@ -19,6 +19,28 @@ function computeTotals(items: CartItem[]) {
   };
 }
 
+export function isCartItemPurchasable(item: CartItem): boolean {
+  return item.soLuongTon > 0 && item.soLuong <= item.soLuongTon;
+}
+
+function sanitizeSelectedIds(
+  items: CartItem[],
+  prevSelected: string[],
+  forceIncludeIds: string[] = []
+): string[] {
+  const purchasableIds = new Set(
+    items.filter(isCartItemPurchasable).map((i) => i.bienTheId)
+  );
+  const next = new Set<string>();
+  for (const id of prevSelected) {
+    if (purchasableIds.has(id)) next.add(id);
+  }
+  for (const id of forceIncludeIds) {
+    if (purchasableIds.has(id)) next.add(id);
+  }
+  return Array.from(next);
+}
+
 function coTokenDangNhap(): boolean {
   if (typeof window === "undefined") {
     return false;
@@ -53,12 +75,16 @@ export function docVaXoaSanPhamChoDangNhap(): PendingCartAction | null {
 
 interface CartStore {
   items: CartItem[];
+  selectedIds: string[];
   couponCode: string | null;
   totalItems: number;
   totalPrice: number;
   addItem: (item: CartItem) => void;
   removeItem: (bienTheId: string) => void;
   updateQuantity: (bienTheId: string, quantity: number) => void;
+  toggleSelectItem: (bienTheId: string) => void;
+  toggleSelectAll: () => void;
+  removePurchasedItems: (bienTheIds: string[]) => void;
   setCouponCode: (code: string | null) => void;
   clearCart: () => void;
   clearLocalOnly: () => void;
@@ -70,6 +96,7 @@ export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
       items: [],
+      selectedIds: [],
       couponCode: null,
       totalItems: 0,
       totalPrice: 0,
@@ -94,6 +121,9 @@ export const useCartStore = create<CartStore>()(
             : [...state.items, item];
           return {
             items: nextItems,
+            selectedIds: sanitizeSelectedIds(nextItems, state.selectedIds, [
+              item.bienTheId,
+            ]),
             ...computeTotals(nextItems),
           };
         });
@@ -104,10 +134,15 @@ export const useCartStore = create<CartStore>()(
             soLuong: item.soLuong,
           })
             .then((ketQua) => {
-              set({
+              set((state) => ({
                 items: ketQua.danhSachGioHang,
+                selectedIds: sanitizeSelectedIds(
+                  ketQua.danhSachGioHang,
+                  state.selectedIds,
+                  [item.bienTheId]
+                ),
                 ...computeTotals(ketQua.danhSachGioHang),
-              });
+              }));
             })
             .catch(() => {});
         }
@@ -120,6 +155,7 @@ export const useCartStore = create<CartStore>()(
           );
           return {
             items: nextItems,
+            selectedIds: state.selectedIds.filter((id) => id !== bienTheId),
             ...computeTotals(nextItems),
           };
         });
@@ -127,10 +163,14 @@ export const useCartStore = create<CartStore>()(
         if (coTokenDangNhap()) {
           xoaKhoiGioHangServerApi(bienTheId)
             .then((ketQua) => {
-              set({
+              set((state) => ({
                 items: ketQua.danhSachGioHang,
+                selectedIds: sanitizeSelectedIds(
+                  ketQua.danhSachGioHang,
+                  state.selectedIds
+                ),
                 ...computeTotals(ketQua.danhSachGioHang),
-              });
+              }));
             })
             .catch(() => {});
         }
@@ -147,6 +187,7 @@ export const useCartStore = create<CartStore>()(
             .filter((i) => i.soLuong > 0);
           return {
             items: nextItems,
+            selectedIds: sanitizeSelectedIds(nextItems, state.selectedIds),
             ...computeTotals(nextItems),
           };
         });
@@ -154,13 +195,60 @@ export const useCartStore = create<CartStore>()(
         if (coTokenDangNhap()) {
           capNhatSoLuongGioHangServerApi(bienTheId, quantity)
             .then((ketQua) => {
-              set({
+              set((state) => ({
                 items: ketQua.danhSachGioHang,
+                selectedIds: sanitizeSelectedIds(
+                  ketQua.danhSachGioHang,
+                  state.selectedIds
+                ),
                 ...computeTotals(ketQua.danhSachGioHang),
-              });
+              }));
             })
             .catch(() => {});
         }
+      },
+
+      toggleSelectItem: (bienTheId) => {
+        set((state) => {
+          const target = state.items.find((i) => i.bienTheId === bienTheId);
+          if (!target || !isCartItemPurchasable(target)) {
+            return state;
+          }
+          const exists = state.selectedIds.includes(bienTheId);
+          const nextSelected = exists
+            ? state.selectedIds.filter((id) => id !== bienTheId)
+            : [...state.selectedIds, bienTheId];
+          return { selectedIds: nextSelected };
+        });
+      },
+
+      toggleSelectAll: () => {
+        set((state) => {
+          const purchasableIds = state.items
+            .filter(isCartItemPurchasable)
+            .map((i) => i.bienTheId);
+          const allSelected =
+            purchasableIds.length > 0 &&
+            purchasableIds.every((id) => state.selectedIds.includes(id));
+          return {
+            selectedIds: allSelected ? [] : purchasableIds,
+          };
+        });
+      },
+
+      removePurchasedItems: (bienTheIds) => {
+        const boughtSet = new Set(bienTheIds);
+        set((state) => {
+          const nextItems = state.items.filter(
+            (i) => !boughtSet.has(i.bienTheId)
+          );
+          return {
+            items: nextItems,
+            selectedIds: state.selectedIds.filter((id) => !boughtSet.has(id)),
+            couponCode: null,
+            ...computeTotals(nextItems),
+          };
+        });
       },
 
       setCouponCode: (code) => set({ couponCode: code }),
@@ -168,6 +256,7 @@ export const useCartStore = create<CartStore>()(
       clearCart: () => {
         set({
           items: [],
+          selectedIds: [],
           couponCode: null,
           totalItems: 0,
           totalPrice: 0,
@@ -181,6 +270,7 @@ export const useCartStore = create<CartStore>()(
       clearLocalOnly: () =>
         set({
           items: [],
+          selectedIds: [],
           couponCode: null,
           totalItems: 0,
           totalPrice: 0,
@@ -192,9 +282,17 @@ export const useCartStore = create<CartStore>()(
         }
         try {
           const dsServer = await layGioHangServerApi();
-          set({
-            items: dsServer,
-            ...computeTotals(dsServer),
+          set((state) => {
+            const laLanTaiDau =
+              state.items.length === 0 && state.selectedIds.length === 0;
+            const nextSelected = laLanTaiDau
+              ? dsServer.filter(isCartItemPurchasable).map((i) => i.bienTheId)
+              : sanitizeSelectedIds(dsServer, state.selectedIds);
+            return {
+              items: dsServer,
+              selectedIds: nextSelected,
+              ...computeTotals(dsServer),
+            };
           });
         } catch {
           // Giữ giỏ hàng hiện tại nếu gián đoạn mạng
@@ -213,12 +311,20 @@ export const useCartStore = create<CartStore>()(
               soLuong: i.soLuong,
             }))
           );
-          set({
-            items: ketQua.danhSachGioHang,
-            ...computeTotals(ketQua.danhSachGioHang),
+          set((state) => {
+            const nextSelected =
+              state.selectedIds.length > 0
+                ? sanitizeSelectedIds(ketQua.danhSachGioHang, state.selectedIds)
+                : ketQua.danhSachGioHang
+                    .filter(isCartItemPurchasable)
+                    .map((i) => i.bienTheId);
+            return {
+              items: ketQua.danhSachGioHang,
+              selectedIds: nextSelected,
+              ...computeTotals(ketQua.danhSachGioHang),
+            };
           });
         } catch {
-          // Nếu lỗi đồng bộ thì thử tải giỏ hàng từ server
           await get().fetchServerCart();
         }
       },
@@ -227,6 +333,7 @@ export const useCartStore = create<CartStore>()(
       name: "sportzone-cart",
       partialize: (state) => ({
         items: state.items,
+        selectedIds: state.selectedIds,
         couponCode: state.couponCode,
       }),
       onRehydrateStorage: () => (state) => {
@@ -234,6 +341,16 @@ export const useCartStore = create<CartStore>()(
           const totals = computeTotals(state.items);
           state.totalItems = totals.totalItems;
           state.totalPrice = totals.totalPrice;
+          if (!Array.isArray(state.selectedIds)) {
+            state.selectedIds = state.items
+              .filter(isCartItemPurchasable)
+              .map((i) => i.bienTheId);
+          } else {
+            state.selectedIds = sanitizeSelectedIds(
+              state.items,
+              state.selectedIds
+            );
+          }
         }
       },
     }

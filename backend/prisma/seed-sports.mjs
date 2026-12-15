@@ -904,18 +904,126 @@ async function main() {
         },
     ];
 
+    const bangNhaCungCap = {};
     for (const ncc of DANH_SACH_NHA_CUNG_CAP) {
-        await prisma.nhaCungCap.upsert({
+        const savedNcc = await prisma.nhaCungCap.upsert({
             where: { maSoThue: ncc.maSoThue },
             update: {},
             create: ncc,
         });
+        bangNhaCungCap[ncc.maSoThue] = savedNcc;
+    }
+
+    console.log('7. Đồng bộ 3 Phiếu nhập kho mẫu kèm chi tiết biến thể & sổ kho...');
+    const dsBienTheMau = await prisma.bienTheSanPham.findMany({
+        take: 9,
+        orderBy: { sku: 'asc' },
+    });
+
+    const DANH_SACH_PHIEU_NHAP_MAU = [
+        {
+            maPhieuNhap: 'PN20261201-1001',
+            maSoThueNcc: '0301245678',
+            soHoaDon: 'HD-GTGT-0001824',
+            ghiChu: 'Nhập lô giày thể thao chính hãng đầu tháng 12, đủ hóa đơn GTGT và tem phân phối.',
+            ngayNhap: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+            bienTheSlice: dsBienTheMau.slice(0, 3),
+            soLuongMoiDong: 10,
+        },
+        {
+            maPhieuNhap: 'PN20261205-1002',
+            maSoThueNcc: '0314567890',
+            soHoaDon: 'HD-GTGT-0002109',
+            ghiChu: 'Nhập bổ sung lô vợt & giày sân trong nhà kèm chứng nhận xuất xứ CO/CQ.',
+            ngayNhap: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000),
+            bienTheSlice: dsBienTheMau.slice(3, 6),
+            soLuongMoiDong: 8,
+        },
+        {
+            maPhieuNhap: 'PN20261210-1003',
+            maSoThueNcc: '0309876543',
+            soHoaDon: 'HD-GTGT-0002456',
+            ghiChu: 'Nhập bổ sung phụ kiện & trang phục thi đấu phục vụ đợt khuyến mãi cuối năm.',
+            ngayNhap: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+            bienTheSlice: dsBienTheMau.slice(6, 9),
+            soLuongMoiDong: 12,
+        },
+    ];
+
+    let soPhieuNhapMoi = 0;
+    for (const mau of DANH_SACH_PHIEU_NHAP_MAU) {
+        const ncc = bangNhaCungCap[mau.maSoThueNcc];
+        if (!ncc || mau.bienTheSlice.length === 0) continue;
+
+        const daCoPhieu = await prisma.phieuNhapKho.findUnique({
+            where: { maPhieuNhap: mau.maPhieuNhap },
+        });
+        if (daCoPhieu) continue;
+
+        let tongTienNhap = 0;
+        const chiTietTao = mau.bienTheSlice.map((bt) => {
+            const donGiaNhap = Math.max(
+                50000,
+                Math.round((Number(bt.gia) * 0.7) / 1000) * 1000,
+            );
+            tongTienNhap += donGiaNhap * mau.soLuongMoiDong;
+            return {
+                bienTheId: bt.id,
+                soLuong: mau.soLuongMoiDong,
+                donGiaNhap,
+            };
+        });
+
+        await prisma.$transaction(async (tx) => {
+            const phieu = await tx.phieuNhapKho.create({
+                data: {
+                    maPhieuNhap: mau.maPhieuNhap,
+                    nhaCungCapId: ncc.id,
+                    nhanVienId: tacGiaQuanTri?.id ?? null,
+                    soHoaDon: mau.soHoaDon,
+                    tongTienNhap,
+                    ghiChu: mau.ghiChu,
+                    ngayNhap: mau.ngayNhap,
+                },
+            });
+
+            for (const ct of chiTietTao) {
+                await tx.chiTietPhieuNhap.create({
+                    data: {
+                        phieuNhapId: phieu.id,
+                        bienTheId: ct.bienTheId,
+                        soLuong: ct.soLuong,
+                        donGiaNhap: ct.donGiaNhap,
+                    },
+                });
+
+                const btSauCong = await tx.bienTheSanPham.update({
+                    where: { id: ct.bienTheId },
+                    data: { soLuongTon: { increment: ct.soLuong } },
+                });
+
+                await tx.lichSuTonKho.create({
+                    data: {
+                        bienTheId: ct.bienTheId,
+                        loai: LoaiBienDongKho.NHAP_KHO,
+                        soLuongThayDoi: ct.soLuong,
+                        tonSauKhiDoi: btSauCong.soLuongTon,
+                        phieuNhapId: phieu.id,
+                        nhanVienId: tacGiaQuanTri?.id ?? null,
+                        ghiChu: `Nhập kho theo phiếu ${mau.maPhieuNhap} · HĐ: ${mau.soHoaDon} · NCC: ${ncc.ten}`,
+                        thoiDiem: mau.ngayNhap,
+                    },
+                });
+            }
+        });
+        soPhieuNhapMoi += 1;
     }
 
     const tongSanPhamHienCo = await prisma.sanPham.count();
     const tongTinTucHienCo = await prisma.tinTuc.count();
+    const tongPhieuNhapHienCo = await prisma.phieuNhapKho.count();
     console.log(
-        `✅ Hoàn tất! Đã thêm mới ${soSanPhamMoi} sản phẩm, ${soBienTheMoi} biến thể, ${soTinTucMoi} bài tin tức. Tổng hiện có: ${tongSanPhamHienCo} sản phẩm & ${tongTinTucHienCo} bài tin tức.`,
+        `✅ Hoàn tất! Đã thêm mới ${soSanPhamMoi} sản phẩm, ${soBienTheMoi} biến thể, ${soTinTucMoi} bài tin tức, ${soPhieuNhapMoi} phiếu nhập kho. Tổng hiện có: ${tongSanPhamHienCo} sản phẩm, ${tongTinTucHienCo} bài tin tức & ${tongPhieuNhapHienCo} phiếu nhập kho.`,
     );
 }
 

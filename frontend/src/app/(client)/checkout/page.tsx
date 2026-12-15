@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -15,7 +15,10 @@ import { toast } from "react-toastify";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useAuthStore } from "@/features/auth/store/auth-store";
-import { useCartStore } from "@/features/cart/store/cart-store";
+import {
+  isCartItemPurchasable,
+  useCartStore,
+} from "@/features/cart/store/cart-store";
 import {
   CheckoutAddressSection,
   type CheckoutAddressFormValues,
@@ -43,9 +46,27 @@ export default function CheckoutPage() {
   const updateAddresses = useAuthStore((s) => s.updateAddresses);
 
   const items = useCartStore((state) => state.items);
+  const selectedIds = useCartStore((state) => state.selectedIds);
   const couponCode = useCartStore((state) => state.couponCode);
   const setCouponCode = useCartStore((state) => state.setCouponCode);
-  const clearCart = useCartStore((state) => state.clearCart);
+  const removePurchasedItems = useCartStore(
+    (state) => state.removePurchasedItems
+  );
+  const fetchServerCart = useCartStore((state) => state.fetchServerCart);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void fetchServerCart();
+    }
+  }, [isAuthenticated, fetchServerCart]);
+
+  const checkoutItems = useMemo(
+    () =>
+      items.filter(
+        (i) => isCartItemPurchasable(i) && selectedIds.includes(i.bienTheId)
+      ),
+    [items, selectedIds]
+  );
 
   const savedAddresses = user?.nguoiDung?.diaChi ?? [];
   const defaultAddress =
@@ -87,8 +108,14 @@ export default function CheckoutPage() {
   const [shippingError, setShippingError] = useState<string | null>(null);
   const [dangTinhShip, setDangTinhShip] = useState<boolean>(false);
 
-  const subtotal = items.reduce((sum, i) => sum + i.gia * i.soLuong, 0);
-  const tongSoLuongGioHang = items.reduce((sum, i) => sum + i.soLuong, 0);
+  const subtotal = useMemo(
+    () => checkoutItems.reduce((sum, i) => sum + i.gia * i.soLuong, 0),
+    [checkoutItems]
+  );
+  const tongSoLuongGioHang = useMemo(
+    () => checkoutItems.reduce((sum, i) => sum + i.soLuong, 0),
+    [checkoutItems]
+  );
   const finalTotal = Math.max(0, subtotal + shipping - soTienGiamMa);
 
   useEffect(() => {
@@ -120,7 +147,7 @@ export default function CheckoutPage() {
 
   // Tính phí vận chuyển trực tiếp từ API GHN Sandbox theo DistrictID & WardCode
   useEffect(() => {
-    if (!isAuthenticated || items.length === 0) return;
+    if (!isAuthenticated || checkoutItems.length === 0) return;
 
     const chosenSaved = savedAddresses.find((a) => a.id === selectedAddressId);
     const maQuanGhn = chosenSaved
@@ -164,7 +191,7 @@ export default function CheckoutPage() {
     return () => clearTimeout(boHenGio);
   }, [
     isAuthenticated,
-    items.length,
+    checkoutItems.length,
     selectedAddressId,
     addressForm.maQuanGhn,
     addressForm.maPhuongGhn,
@@ -174,7 +201,7 @@ export default function CheckoutPage() {
   ]);
 
   useEffect(() => {
-    if (!couponCode || subtotal <= 0) {
+    if (!couponCode || subtotal <= 0 || checkoutItems.length === 0) {
       setSoTienGiamMa(0);
       return;
     }
@@ -185,7 +212,7 @@ export default function CheckoutPage() {
         const ketQua = await kiemTraMaGiamGiaApi(
           couponCode!,
           subtotal,
-          items.map((i) => ({
+          checkoutItems.map((i) => ({
             sanPhamId: i.sanPhamId,
             gia: i.gia,
             soLuong: i.soLuong,
@@ -206,7 +233,7 @@ export default function CheckoutPage() {
     return () => {
       daHuy = true;
     };
-  }, [couponCode, subtotal, items, setCouponCode]);
+  }, [couponCode, subtotal, checkoutItems, setCouponCode]);
 
   async function handleApplyPromo() {
     const code = promoInput.trim().toUpperCase();
@@ -221,7 +248,7 @@ export default function CheckoutPage() {
       const ketQua = await kiemTraMaGiamGiaApi(
         code,
         subtotal,
-        items.map((i) => ({
+        checkoutItems.map((i) => ({
           sanPhamId: i.sanPhamId,
           gia: i.gia,
           soLuong: i.soLuong,
@@ -308,8 +335,17 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (checkoutItems.length === 0) {
+      setFormError("Không còn sản phẩm khả dụng nào được chọn để đặt hàng.");
+      return;
+    }
+
     setDangDatHang(true);
     try {
+      const danhSachMua = checkoutItems.map((i) => ({
+        bienTheId: i.bienTheId,
+        soLuong: i.soLuong,
+      }));
       const ketQua = await taoDonHangMoiApi({
         tenNguoiNhan: finalName,
         soDienThoaiNhan: finalPhone,
@@ -319,13 +355,10 @@ export default function CheckoutPage() {
         phuongThucThanhToan: paymentMethod,
         maGiamGia: couponCode,
         ghiChu: addressForm.ghiChu.trim(),
-        danhSachSanPham: items.map((i) => ({
-          bienTheId: i.bienTheId,
-          soLuong: i.soLuong,
-        })),
+        danhSachSanPham: danhSachMua,
       });
 
-      clearCart();
+      removePurchasedItems(danhSachMua.map((i) => i.bienTheId));
       toast.success(ketQua.thongBao);
 
       // Nếu chọn thanh toán trực tuyến VNPay và nhận được paymentUrl -> chuyển thẳng sang cổng VNPay Sandbox
@@ -339,6 +372,8 @@ export default function CheckoutPage() {
       const thongBaoLoi = layThongBaoLoiTuBackend(error);
       setFormError(thongBaoLoi);
       toast.error(thongBaoLoi);
+      // Đồng bộ lại tồn kho mới nhất nếu sản phẩm vừa bị người khác mua hết
+      void fetchServerCart();
     } finally {
       setDangDatHang(false);
     }
@@ -425,19 +460,25 @@ export default function CheckoutPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (checkoutItems.length === 0) {
     return (
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:py-16">
         <EmptyState
           icon={ShoppingBag}
-          title="Chưa có sản phẩm để thanh toán"
-          description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi tiến hành đặt mua."
+          title="Chưa có sản phẩm được chọn để thanh toán"
+          description={
+            items.length > 0
+              ? "Sản phẩm bạn chọn có thể vừa hết hàng hoặc bạn chưa tích chọn sản phẩm nào trong giỏ hàng."
+              : "Vui lòng chọn sản phẩm vào giỏ hàng trước khi tiến hành đặt mua."
+          }
           action={
             <Link
-              href="/products"
+              href={items.length > 0 ? "/cart" : "/products"}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
             >
-              <span>Khám phá sản phẩm</span>
+              <span>
+                {items.length > 0 ? "Quay lại giỏ hàng" : "Khám phá sản phẩm"}
+              </span>
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
           }
@@ -550,7 +591,7 @@ export default function CheckoutPage() {
         </div>
 
         <CheckoutSummarySidebar
-          items={items}
+          items={checkoutItems}
           subtotal={subtotal}
           tongSoLuongGioHang={tongSoLuongGioHang}
           shipping={shipping}

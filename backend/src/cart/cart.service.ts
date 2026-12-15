@@ -104,11 +104,6 @@ export class CartService {
                 giaGoc,
                 sp.khuyenMai,
             );
-            const soLuongHopLe: number =
-                bt.soLuongTon > 0
-                    ? Math.min(dong.soLuong, bt.soLuongTon)
-                    : dong.soLuong;
-
             ketQua.push({
                 id: dong.id,
                 bienTheId: bt.id,
@@ -118,7 +113,7 @@ export class CartService {
                 mauSac: bt.mauSac,
                 kichCo: bt.kichCo,
                 gia: giaSauGiam,
-                soLuong: soLuongHopLe,
+                soLuong: dong.soLuong,
                 anhUrl: bt.anhBienThe ?? sp.anhDaiDien ?? '',
                 soLuongTon: bt.soLuongTon,
             });

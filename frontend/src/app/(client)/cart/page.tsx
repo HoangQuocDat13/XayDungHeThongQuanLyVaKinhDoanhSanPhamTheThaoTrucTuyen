@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Minus,
   Plus,
@@ -14,23 +15,31 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { Badge } from "@/components/ui/badge";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useAuthStore } from "@/features/auth/store/auth-store";
-import { useCartStore } from "@/features/cart/store/cart-store";
+import {
+  isCartItemPurchasable,
+  useCartStore,
+} from "@/features/cart/store/cart-store";
 import { kiemTraMaGiamGiaApi } from "@/features/promotions/services/promotions.service";
 import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
-import { formatVND, isConfiguredImageHost } from "@/lib/utils";
+import { cn, formatVND, isConfiguredImageHost } from "@/lib/utils";
 
 export default function CartPage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const items = useCartStore((state) => state.items);
+  const selectedIds = useCartStore((state) => state.selectedIds);
   const couponCode = useCartStore((state) => state.couponCode);
   const setCouponCode = useCartStore((state) => state.setCouponCode);
   const removeItem = useCartStore((state) => state.removeItem);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
+  const toggleSelectItem = useCartStore((state) => state.toggleSelectItem);
+  const toggleSelectAll = useCartStore((state) => state.toggleSelectAll);
   const clearCart = useCartStore((state) => state.clearCart);
   const fetchServerCart = useCartStore((state) => state.fetchServerCart);
 
@@ -45,12 +54,39 @@ export default function CartPage() {
   const [dangKiemTraMa, setDangKiemTraMa] = useState<boolean>(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  const subtotal = items.reduce((sum, item) => sum + item.gia * item.soLuong, 0);
+  const purchasableItems = useMemo(
+    () => items.filter(isCartItemPurchasable),
+    [items]
+  );
+
+  const selectedItems = useMemo(
+    () =>
+      purchasableItems.filter((item) => selectedIds.includes(item.bienTheId)),
+    [purchasableItems, selectedIds]
+  );
+
+  const allPurchasableSelected =
+    purchasableItems.length > 0 &&
+    purchasableItems.every((item) => selectedIds.includes(item.bienTheId));
+
+  const soSanPhamHetHang = useMemo(
+    () => items.filter((i) => i.soLuongTon <= 0).length,
+    [items]
+  );
+
+  const subtotal = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.gia * item.soLuong, 0),
+    [selectedItems]
+  );
+  const tongSoLuongDaChon = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.soLuong, 0),
+    [selectedItems]
+  );
   const total = Math.max(0, subtotal - discount);
 
   useEffect(() => {
     setCouponInput(couponCode ?? "");
-    if (!couponCode || subtotal <= 0) {
+    if (!couponCode || subtotal <= 0 || selectedItems.length === 0) {
       setDiscount(0);
       return;
     }
@@ -61,7 +97,7 @@ export default function CartPage() {
         const ketQua = await kiemTraMaGiamGiaApi(
           couponCode!,
           subtotal,
-          items.map((i) => ({
+          selectedItems.map((i) => ({
             sanPhamId: i.sanPhamId,
             gia: i.gia,
             soLuong: i.soLuong,
@@ -81,10 +117,14 @@ export default function CartPage() {
     return () => {
       daHuy = true;
     };
-  }, [couponCode, subtotal, items, setCouponCode]);
+  }, [couponCode, subtotal, selectedItems, setCouponCode]);
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (selectedItems.length === 0) {
+      toast.warning("Vui lòng chọn ít nhất 1 sản phẩm trước khi áp dụng mã.");
+      return;
+    }
     const normalized = couponInput.trim().toUpperCase();
     if (!normalized) {
       toast.error("Vui lòng nhập mã giảm giá.");
@@ -96,7 +136,7 @@ export default function CartPage() {
       const ketQua = await kiemTraMaGiamGiaApi(
         normalized,
         subtotal,
-        items.map((i) => ({
+        selectedItems.map((i) => ({
           sanPhamId: i.sanPhamId,
           gia: i.gia,
           soLuong: i.soLuong,
@@ -107,7 +147,7 @@ export default function CartPage() {
       toast.success(
         `${ketQua.thongBao}: giảm ${formatVND(ketQua.soTienGiam)}.`
       );
-    } catch (error) {
+    } catch (error: unknown) {
       setCouponCode(null);
       setDiscount(0);
       toast.error(layThongBaoLoiTuBackend(error));
@@ -167,110 +207,211 @@ export default function CartPage() {
               <Truck size={20} className="shrink-0 text-primary" aria-hidden="true" />
               <div className="flex-1 min-w-0">
                 <p>
-                  Phí vận chuyển (<strong>15.000 ₫ – 40.000 ₫</strong>) sẽ được tính tự động theo khoảng cách đường bộ (km) từ kho Quận 8 tới địa chỉ nhận hàng ở bước Thanh toán.
+                  Phí vận chuyển sẽ được tính tự động theo địa chỉ nhận hàng ở bước Thanh toán. Bạn có thể tích chọn riêng từng sản phẩm muốn đặt mua.
                 </p>
               </div>
             </div>
 
-            {items.map((item) => (
-              <article
-                key={item.bienTheId}
-                className="flex flex-col sm:flex-row gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs"
-              >
-                <Link
-                  href={`/products/${item.sanPhamSlug}`}
-                  className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-100"
-                >
-                  {item.anhUrl && (
-                    <Image
-                      src={item.anhUrl}
-                      alt={item.tenSanPham}
-                      fill
-                      sizes="96px"
-                      unoptimized={!isConfiguredImageHost(item.anhUrl)}
-                      className="object-cover"
-                    />
+            {soSanPhamHetHang > 0 && (
+              <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/70 p-4 text-sm text-red-900">
+                <AlertTriangle
+                  size={18}
+                  className="mt-0.5 shrink-0 text-danger"
+                  aria-hidden="true"
+                />
+                <p>
+                  Có <strong>{soSanPhamHetHang} sản phẩm</strong> trong giỏ hiện đã hết hàng nên không thể chọn thanh toán. Bạn có thể giữ lại theo dõi hoặc xóa khỏi giỏ.
+                </p>
+              </div>
+            )}
+
+            {/* Select All bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 sm:px-6 shadow-xs">
+              <Checkbox
+                checked={allPurchasableSelected}
+                disabled={purchasableItems.length === 0}
+                onChange={toggleSelectAll}
+                label={`Chọn tất cả (${selectedItems.length}/${purchasableItems.length} sản phẩm khả dụng)`}
+              />
+              <span className="text-xs text-slate-500">
+                Các sản phẩm không chọn sẽ vẫn được giữ lại trong giỏ hàng
+              </span>
+            </div>
+
+            {items.map((item) => {
+              const hetHang = item.soLuongTon <= 0;
+              const vuotTonKho = !hetHang && item.soLuong > item.soLuongTon;
+              const khaDung = !hetHang && !vuotTonKho;
+              const isSelected =
+                khaDung && selectedIds.includes(item.bienTheId);
+
+              return (
+                <article
+                  key={item.bienTheId}
+                  className={cn(
+                    "flex flex-col sm:flex-row gap-4 rounded-2xl border p-4 sm:p-6 shadow-xs transition",
+                    hetHang
+                      ? "border-red-200/80 bg-slate-50/80 opacity-75"
+                      : isSelected
+                        ? "border-primary/60 bg-white ring-1 ring-primary/15"
+                        : "border-slate-200/80 bg-white"
                   )}
-                </Link>
-
-                <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <Link
-                        href={`/products/${item.sanPhamSlug}`}
-                        className="line-clamp-2 text-base font-semibold text-slate-900 hover:text-primary transition-colors"
-                      >
-                        {item.tenSanPham}
-                      </Link>
-                      <p className="mt-1 text-xs text-slate-600">
-                        Màu sắc: <strong className="text-slate-800">{item.mauSac}</strong> · Kích cỡ:{" "}
-                        <strong className="text-slate-800">{item.kichCo}</strong> · Tồn kho: {item.soLuongTon}
-                      </p>
+                >
+                  <div className="flex items-start gap-3 shrink-0">
+                    <div className="pt-1">
+                      <Checkbox
+                        checked={isSelected}
+                        disabled={!khaDung}
+                        onChange={() => toggleSelectItem(item.bienTheId)}
+                        aria-label={`Chọn thanh toán ${item.tenSanPham}`}
+                      />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        removeItem(item.bienTheId);
-                        toast.info(`Đã xóa "${item.tenSanPham}" khỏi giỏ hàng.`);
-                      }}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-red-50 hover:text-danger"
-                      aria-label={`Xóa ${item.tenSanPham} khỏi giỏ hàng`}
+                    <Link
+                      href={`/products/${item.sanPhamSlug}`}
+                      className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-100"
                     >
-                      <Trash2 size={18} />
-                    </button>
+                      {item.anhUrl && (
+                        <Image
+                          src={item.anhUrl}
+                          alt={item.tenSanPham}
+                          fill
+                          sizes="96px"
+                          unoptimized={!isConfiguredImageHost(item.anhUrl)}
+                          className={cn(
+                            "object-cover",
+                            hetHang && "grayscale"
+                          )}
+                        />
+                      )}
+                    </Link>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100">
-                    <div>
-                      <p className="text-xs text-slate-500">
-                        Đơn giá: {formatVND(item.gia)}
-                      </p>
-                      <p className="text-base font-bold text-slate-900">
-                        {formatVND(item.gia * item.soLuong)}
-                      </p>
+                  <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/products/${item.sanPhamSlug}`}
+                            className="line-clamp-2 text-base font-semibold text-slate-900 hover:text-primary transition-colors"
+                          >
+                            {item.tenSanPham}
+                          </Link>
+                          {hetHang && (
+                            <Badge size="sm" variant="danger">
+                              Hết hàng
+                            </Badge>
+                          )}
+                          {vuotTonKho && (
+                            <Badge size="sm" variant="warning">
+                              Chỉ còn {item.soLuongTon} trong kho
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600">
+                          Màu sắc:{" "}
+                          <strong className="text-slate-800">
+                            {item.mauSac}
+                          </strong>{" "}
+                          · Kích cỡ:{" "}
+                          <strong className="text-slate-800">
+                            {item.kichCo}
+                          </strong>{" "}
+                          · Tồn kho: {item.soLuongTon}
+                        </p>
+
+                        {hetHang && (
+                          <p className="mt-1.5 text-xs font-medium text-danger">
+                            Sản phẩm này hiện đã hết hàng, không thể chọn thanh toán.
+                          </p>
+                        )}
+                        {vuotTonKho && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-amber-800">
+                              Số lượng trong giỏ ({item.soLuong}) vượt quá tồn kho hiện tại ({item.soLuongTon}).
+                            </span>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              onClick={() => {
+                                updateQuantity(item.bienTheId, item.soLuongTon);
+                                toast.info(
+                                  `Đã điều chỉnh số lượng "${item.tenSanPham}" về ${item.soLuongTon}.`
+                                );
+                              }}
+                            >
+                              Điều chỉnh về {item.soLuongTon}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeItem(item.bienTheId);
+                          toast.info(
+                            `Đã xóa "${item.tenSanPham}" khỏi giỏ hàng.`
+                          );
+                        }}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-red-50 hover:text-danger"
+                        aria-label={`Xóa ${item.tenSanPham} khỏi giỏ hàng`}
+                      >
+                        <Trash2 size={18} />
+                      </button>
                     </div>
 
-                    <div
-                      className="inline-flex min-h-10 items-center rounded-xl border border-slate-200 bg-white"
-                      role="group"
-                      aria-label={`Số lượng của ${item.tenSanPham}`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQuantity(item.bienTheId, item.soLuong - 1)
-                        }
-                        disabled={item.soLuong <= 1}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-l-xl text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                        aria-label="Giảm số lượng"
+                    <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100">
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          Đơn giá: {formatVND(item.gia)}
+                        </p>
+                        <p className="text-base font-bold text-slate-900">
+                          {formatVND(item.gia * item.soLuong)}
+                        </p>
+                      </div>
+
+                      <div
+                        className="inline-flex min-h-10 items-center rounded-xl border border-slate-200 bg-white"
+                        role="group"
+                        aria-label={`Số lượng của ${item.tenSanPham}`}
                       >
-                        <Minus size={15} />
-                      </button>
-                      <span
-                        className="min-w-8 px-2 text-center text-sm font-semibold text-slate-900"
-                        aria-live="polite"
-                      >
-                        {item.soLuong}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQuantity(
-                            item.bienTheId,
-                            Math.min(item.soLuongTon, item.soLuong + 1)
-                          )
-                        }
-                        disabled={item.soLuong >= item.soLuongTon}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-r-xl text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                        aria-label="Tăng số lượng"
-                      >
-                        <Plus size={15} />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuantity(item.bienTheId, item.soLuong - 1)
+                          }
+                          disabled={hetHang || item.soLuong <= 1}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-l-xl text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                          aria-label="Giảm số lượng"
+                        >
+                          <Minus size={15} />
+                        </button>
+                        <span
+                          className="min-w-8 px-2 text-center text-sm font-semibold text-slate-900"
+                          aria-live="polite"
+                        >
+                          {item.soLuong}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateQuantity(
+                              item.bienTheId,
+                              Math.min(item.soLuongTon, item.soLuong + 1)
+                            )
+                          }
+                          disabled={hetHang || item.soLuong >= item.soLuongTon}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-r-xl text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                          aria-label="Tăng số lượng"
+                        >
+                          <Plus size={15} />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
 
             <p className="text-xs text-slate-500">
               {isAuthenticated
@@ -284,8 +425,17 @@ export default function CartPage() {
             <h2 className="text-lg font-bold text-slate-900">
               Tóm tắt đơn hàng
             </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Đã chọn{" "}
+              <strong className="text-slate-900">
+                {selectedItems.length} mặt hàng ({tongSoLuongDaChon} sản phẩm)
+              </strong>
+            </p>
 
-            <form className="mt-4 flex flex-wrap sm:flex-nowrap gap-2" onSubmit={handleApplyCoupon}>
+            <form
+              className="mt-4 flex flex-wrap sm:flex-nowrap gap-2"
+              onSubmit={handleApplyCoupon}
+            >
               <label htmlFor="cart-coupon" className="sr-only">
                 Nhập mã giảm giá
               </label>
@@ -301,12 +451,13 @@ export default function CartPage() {
                 variant="outline"
                 size="md"
                 loading={dangKiemTraMa}
+                disabled={selectedItems.length === 0}
               >
                 Áp dụng
               </Button>
             </form>
 
-            {couponCode ? (
+            {couponCode && selectedItems.length > 0 ? (
               <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-teal-50 px-3 py-2 text-xs font-medium text-primary-dark">
                 <span className="inline-flex items-center gap-1.5">
                   <Tag size={14} aria-hidden="true" />
@@ -341,7 +492,7 @@ export default function CartPage() {
               <div className="flex justify-between gap-4 text-slate-600">
                 <span>Phí vận chuyển</span>
                 <span className="text-xs font-medium text-slate-600">
-                  Tính theo km ở bước sau
+                  Tính theo địa chỉ ở bước sau
                 </span>
               </div>
               {discount > 0 && (
@@ -352,17 +503,31 @@ export default function CartPage() {
               )}
               <div className="flex justify-between gap-4 border-t border-slate-100 pt-4 text-base font-bold text-slate-900">
                 <span>Tạm tính (chưa gồm ship)</span>
-                <span className="text-primary text-lg">{formatVND(total)}</span>
+                <span className="text-primary text-lg">
+                  {formatVND(total)}
+                </span>
               </div>
             </div>
 
-            <Link
-              href="/checkout"
-              className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-base font-semibold text-white transition hover:bg-primary-dark shadow-xs"
-            >
-              <span>Tiến hành thanh toán</span>
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
+            {selectedItems.length > 0 ? (
+              <Link
+                href="/checkout"
+                className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-base font-semibold text-white transition hover:bg-primary-dark shadow-xs"
+              >
+                <span>Tiến hành thanh toán ({selectedItems.length})</span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+            ) : (
+              <Button
+                type="button"
+                fullWidth
+                size="lg"
+                disabled
+                className="mt-6"
+              >
+                Chọn sản phẩm để thanh toán
+              </Button>
+            )}
 
             <Link
               href="/products"
@@ -383,7 +548,7 @@ export default function CartPage() {
           toast.info("Đã làm trống giỏ hàng.");
         }}
         title="Làm trống giỏ hàng?"
-        description="Tất cả sản phẩm đang chọn trong giỏ hàng sẽ bị xóa. Bạn có chắc chắn muốn tiếp tục?"
+        description="Tất cả sản phẩm trong giỏ hàng sẽ bị xóa. Bạn có chắc chắn muốn tiếp tục?"
         confirmLabel="Xóa tất cả"
       />
     </section>
