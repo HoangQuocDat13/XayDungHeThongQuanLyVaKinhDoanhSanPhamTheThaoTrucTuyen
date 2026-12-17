@@ -129,10 +129,11 @@ export const useAuthStore = create<AuthStore>()(
           });
         },
 
-        // Xóa thông tin người dùng và token khi đăng xuất
+        // Xóa thông tin người dùng, token và giỏ hàng tạm khi đăng xuất
         logout: function () {
           if (typeof window !== "undefined") {
             localStorage.removeItem("sportzone_access_token");
+            localStorage.removeItem("sportzone-cart");
           }
 
           set({

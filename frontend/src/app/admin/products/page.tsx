@@ -33,6 +33,7 @@ import {
 } from "@/features/product/services/products.service";
 import { layDanhSachMonTheThaoApi } from "@/features/sport/services/sports.service";
 import { layDanhSachThuongHieuApi } from "@/features/brand/services/brands.service";
+import { layDanhSachNhaCungCapApi } from "@/features/inventory/services/inventory.service";
 import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
 import {
   formatDateTime,
@@ -40,12 +41,19 @@ import {
   getLoaiSanPhamLabel,
   isConfiguredImageHost,
 } from "@/lib/utils";
-import type { LichSuTonKho, MonTheThao, SanPham, ThuongHieu } from "@/types";
+import type {
+  LichSuTonKho,
+  MonTheThao,
+  NhaCungCap,
+  SanPham,
+  ThuongHieu,
+} from "@/types";
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<SanPham[]>([]);
   const [sportsList, setSportsList] = useState<MonTheThao[]>([]);
   const [brandsList, setBrandsList] = useState<ThuongHieu[]>([]);
+  const [suppliersList, setSuppliersList] = useState<NhaCungCap[]>([]);
   const [dangTaiDuLieu, setDangTaiDuLieu] = useState<boolean>(true);
 
   const [sportFilter, setSportFilter] = useState<string>("ALL");
@@ -76,14 +84,17 @@ export default function AdminProductsPage() {
   async function taiToanBoDuLieu() {
     setDangTaiDuLieu(true);
     try {
-      const [dsSanPham, dsMonTheThao, dsThuongHieu] = await Promise.all([
-        layDanhSachSanPhamAdminApi(),
-        layDanhSachMonTheThaoApi(),
-        layDanhSachThuongHieuApi(),
-      ]);
+      const [dsSanPham, dsMonTheThao, dsThuongHieu, dsNhaCungCap] =
+        await Promise.all([
+          layDanhSachSanPhamAdminApi(),
+          layDanhSachMonTheThaoApi(),
+          layDanhSachThuongHieuApi(),
+          layDanhSachNhaCungCapApi().catch(() => []),
+        ]);
       setProducts(dsSanPham);
       setSportsList(dsMonTheThao);
       setBrandsList(dsThuongHieu);
+      setSuppliersList(dsNhaCungCap);
     } catch (error) {
       toast.error(layThongBaoLoiTuBackend(error));
     } finally {
@@ -361,6 +372,7 @@ export default function AdminProductsPage() {
         editingProduct={editingProduct}
         sportsList={sportsList}
         brandsList={brandsList}
+        suppliersList={suppliersList}
         onClose={() => setProductModalOpen(false)}
         onSaved={(savedProduct, isEdit) => {
           setProducts((prev) =>

@@ -35,12 +35,12 @@ export function OrderVnpayBox({ order }: OrderVnpayBoxProps) {
       </div>
       <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
         Đơn hàng <strong>{order.maDonHang}</strong> đang chờ hoàn tất thanh toán với số tiền{" "}
-        <strong className="text-primary">{formatVND(order.thanhTien)}</strong>.
+        {/* <strong className="text-primary">{formatVND(order.thanhTien)}</strong>.
         Sau khi hoàn tất trên cổng VNPay, đơn hàng sẽ được cập nhật sang trạng thái{" "}
-        <strong>Đã thanh toán</strong> ngay lập tức.
+        <strong>Đã thanh toán</strong> ngay lập tức. */}
       </p>
 
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-700 space-y-1.5">
+      {/* <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-700 space-y-1.5">
         <p className="font-semibold text-slate-900 flex items-center gap-1.5">
           <ShieldCheck size={15} className="text-primary" />
           Thông tin thẻ thanh toán thử nghiệm NCB:
@@ -53,7 +53,7 @@ export function OrderVnpayBox({ order }: OrderVnpayBoxProps) {
           Ngày phát hành: <strong className="font-mono text-slate-900">07/15</strong> · Mã OTP:{" "}
           <strong className="font-mono text-slate-900">123456</strong>
         </p>
-      </div>
+      </div> */}
 
       <div className="mt-4">
         <Button

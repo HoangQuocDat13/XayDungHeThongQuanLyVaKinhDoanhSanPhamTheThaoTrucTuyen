@@ -134,12 +134,14 @@ model SanPham {
   loaiSanPham  LoaiSanPham @default(GIAY) // Phân loại: Giày, Quần áo, Dụng cụ, Tất & Phụ kiện
   monTheThaoId String
   thuongHieuId String
+  nhaCungCapId String?     // Nhà cung cấp / Nhà phân phối chính của sản phẩm
   anHien       Boolean     @default(false) // Ẩn/Hiện sản phẩm
   ngayTao      DateTime    @default(now())
   ngayCapNhat  DateTime    @updatedAt
 
   monTheThao   MonTheThao          @relation(fields: [monTheThaoId], references: [id])
   thuongHieu   ThuongHieu          @relation(fields: [thuongHieuId], references: [id])
+  nhaCungCap   NhaCungCap?         @relation(fields: [nhaCungCapId], references: [id], onDelete: SetNull)
   hinhAnh      HinhAnhSanPham[]
   bienThe      BienTheSanPham[]
   khuyenMai    KhuyenMaiSanPham[]
@@ -225,6 +227,7 @@ model NhaCungCap {
   ngayCapNhat DateTime       @updatedAt
 
   phieuNhap   PhieuNhapKho[]
+  sanPham     SanPham[]
 
   @@map("nha_cung_cap")
 }
@@ -451,6 +454,7 @@ model YeuCauDoiTra {
   chuTaiKhoan     String?                            // Tên chủ tài khoản nhận tiền hoàn
   maVanDonThuHoi  String?                            // Mã vận đơn GHN chiều ngược (Khách -> Kho)
   trangThaiThuHoi String?                            // Trạng thái vận chuyển chiều thu hồi từ GHN
+  lichSuThuHoi    String?         @db.Text           // JSON lưu lịch sử các mốc trạng thái thu hồi hàng hoàn
   donHangDoiId    String?                            // ID đơn hàng đổi mới (0đ) tạo sau khi kiểm hàng OK
   ngayTao         DateTime        @default(now())
   ngayCapNhat     DateTime        @updatedAt

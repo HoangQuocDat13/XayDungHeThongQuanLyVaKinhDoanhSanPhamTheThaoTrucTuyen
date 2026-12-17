@@ -483,18 +483,18 @@ export default function CartPage() {
             )}
 
             <div className="mt-6 space-y-3 border-t border-slate-100 pt-4 text-sm">
-              <div className="flex justify-between gap-4 text-slate-600">
+              {/* <div className="flex justify-between gap-4 text-slate-600">
                 <span>Tiền hàng tạm tính</span>
                 <span className="font-medium text-slate-900">
                   {formatVND(subtotal)}
                 </span>
-              </div>
-              <div className="flex justify-between gap-4 text-slate-600">
+              </div> */}
+              {/* <div className="flex justify-between gap-4 text-slate-600">
                 <span>Phí vận chuyển</span>
                 <span className="text-xs font-medium text-slate-600">
                   Tính theo địa chỉ ở bước sau
                 </span>
-              </div>
+              </div> */}
               {discount > 0 && (
                 <div className="flex justify-between gap-4 text-success font-medium">
                   <span>Giảm giá khuyến mãi</span>

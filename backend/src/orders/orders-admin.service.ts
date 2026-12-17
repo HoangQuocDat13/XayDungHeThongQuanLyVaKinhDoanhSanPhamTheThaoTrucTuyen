@@ -86,12 +86,33 @@ export class OrdersAdminService {
             );
         }
 
+        const trangThaiGhnHienTai = (
+            donHang.trangThaiVanChuyen ?? ''
+        ).toLowerCase();
+        const daGiaoChoBuuTa =
+            Boolean(donHang.maVanDon) &&
+            ![
+                '',
+                'ready_to_pick',
+                'picking',
+                'money_collect_picking',
+            ].includes(trangThaiGhnHienTai);
+
         if (
             donHang.trangThai === TrangThaiDon.DANG_VAN_CHUYEN &&
-            (donHang.trangThaiVanChuyen ?? '').toLowerCase() === 'delivered'
+            trangThaiGhnHienTai === 'delivered'
         ) {
             throw new BadRequestException(
                 'Đơn hàng đã được giao thành công và đang chờ khách hàng xác nhận nhận hàng, không thể cập nhật thủ công.',
+            );
+        }
+
+        if (
+            donHang.trangThai === TrangThaiDon.DANG_VAN_CHUYEN &&
+            daGiaoChoBuuTa
+        ) {
+            throw new BadRequestException(
+                'Kiện hàng đã bàn giao cho đơn vị vận chuyển nên không thể cập nhật hoặc hủy thủ công.',
             );
         }
 
@@ -107,16 +128,39 @@ export class OrdersAdminService {
             );
         }
 
+        if (
+            duLieu.trangThai === TrangThaiDon.DA_HUY &&
+            (!duLieu.ghiChu || duLieu.ghiChu.trim().length < 5)
+        ) {
+            throw new BadRequestException(
+                'Vui lòng nhập lý do hủy đơn (tối thiểu 5 ký tự) để thông báo rõ cho khách hàng.',
+            );
+        }
+
         const taiKhoanNv = await this.prisma.taiKhoan.findUnique({
             where: { id: taiKhoanNhanVienId },
             include: { nguoiDung: true },
         });
 
         const nhanVienId: string | null = taiKhoanNv?.nguoiDung?.id ?? null;
-        const ghiChuLuu: string =
+        let ghiChuLuu: string =
             duLieu.ghiChu && duLieu.ghiChu.trim() !== ''
                 ? duLieu.ghiChu.trim()
                 : 'Cập nhật trạng thái đơn hàng';
+
+        if (duLieu.trangThai === TrangThaiDon.DA_HUY) {
+            const daThanhToan =
+                donHang.thanhToan !== null &&
+                donHang.thanhToan.trangThai ===
+                    TrangThaiThanhToan.DA_THANH_TOAN;
+            ghiChuLuu =
+                'Cửa hàng đã hủy đơn (Lý do: ' +
+                duLieu.ghiChu!.trim() +
+                ')' +
+                (daThanhToan
+                    ? ' · Trạng thái thanh toán đã chuyển sang Hoàn tiền.'
+                    : '');
+        }
 
         const donCapNhat = await this.prisma.$transaction(async (prisma) => {
             const ketQuaDoi = await prisma.donHang.updateMany({
@@ -462,8 +506,8 @@ export class OrdersAdminService {
         if (donHang.maVanDon && donHang.maVanDon.trim() !== '') {
             throw new BadRequestException(
                 'Đơn hàng này đã được tạo vận đơn GHN trước đó (Mã: ' +
-                    donHang.maVanDon +
-                    ')',
+                donHang.maVanDon +
+                ')',
             );
         }
 
@@ -547,7 +591,7 @@ export class OrdersAdminService {
                     ghiChu:
                         '[GHN] Đã tạo vận đơn GHN thành công (Mã vận đơn: ' +
                         ketQuaGhn.maVanDon +
-                        ') và chuyển sang Đang vận chuyển',
+                        ')',
                 },
             });
 

@@ -307,10 +307,16 @@ export class InventoryService {
 
             const tonTaiBienThe = await this.prisma.bienTheSanPham.findUnique({
                 where: { id: bienTheId },
+                include: { sanPham: true },
             });
             if (!tonTaiBienThe) {
                 throw new NotFoundException(
                     'Một biến thể sản phẩm trong phiếu nhập không tồn tại',
+                );
+            }
+            if (tonTaiBienThe.sanPham.nhaCungCapId !== nhaCungCap.id) {
+                throw new BadRequestException(
+                    `Sản phẩm "${tonTaiBienThe.sanPham.ten}" không thuộc nhà cung cấp "${nhaCungCap.ten}"`,
                 );
             }
 

@@ -13,6 +13,7 @@ export interface ThamSoLuuSanPham {
     loaiSanPham?: LoaiSanPham;
     monTheThaoId: string;
     thuongHieuId: string;
+    nhaCungCapId?: string | null;
     anHien: boolean;
     anhDaiDien?: string | null;
     fileAnhDaiDien?: File | null;
@@ -64,6 +65,9 @@ export async function taoSanPhamMoiApi(duLieu: ThamSoLuuSanPham): Promise<{
     }
     formData.append("monTheThaoId", duLieu.monTheThaoId);
     formData.append("thuongHieuId", duLieu.thuongHieuId);
+    if (duLieu.nhaCungCapId !== undefined) {
+        formData.append("nhaCungCapId", duLieu.nhaCungCapId ?? "");
+    }
     formData.append("anHien", String(duLieu.anHien));
 
     if (duLieu.fileAnhDaiDien !== undefined && duLieu.fileAnhDaiDien !== null) {
@@ -113,6 +117,9 @@ export async function capNhatSanPhamApi(
     }
     formData.append("monTheThaoId", duLieu.monTheThaoId);
     formData.append("thuongHieuId", duLieu.thuongHieuId);
+    if (duLieu.nhaCungCapId !== undefined) {
+        formData.append("nhaCungCapId", duLieu.nhaCungCapId ?? "");
+    }
     formData.append("anHien", String(duLieu.anHien));
 
     if (duLieu.fileAnhDaiDien !== undefined && duLieu.fileAnhDaiDien !== null) {

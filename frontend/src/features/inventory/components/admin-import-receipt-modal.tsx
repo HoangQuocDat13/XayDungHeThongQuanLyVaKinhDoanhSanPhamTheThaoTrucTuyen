@@ -55,9 +55,22 @@ export function AdminImportReceiptModal({
     [suppliers]
   );
 
+  const [nhaCungCapId, setNhaCungCapId] = useState("");
+  const [soHoaDon, setSoHoaDon] = useState("");
+  const [ghiChu, setGhiChu] = useState("");
+  const [fileChungTu, setFileChungTu] = useState<File | null>(null);
+  const [anhXemTruoc, setAnhXemTruoc] = useState<string | null>(null);
+
+  const [tuKhoaTim, setTuKhoaTim] = useState("");
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [lines, setLines] = useState<ReceiptLineState[]>([]);
+  const [dangLuu, setDangLuu] = useState(false);
+
   const allVariants = useMemo<FlatVariantOption[]>(() => {
+    if (!nhaCungCapId) return [];
     const list: FlatVariantOption[] = [];
     for (const sp of products) {
+      if (sp.nhaCungCapId !== nhaCungCapId) continue;
       for (const bt of sp.bienThe ?? []) {
         list.push({
           bienTheId: bt.id,
@@ -71,18 +84,7 @@ export function AdminImportReceiptModal({
       }
     }
     return list;
-  }, [products]);
-
-  const [nhaCungCapId, setNhaCungCapId] = useState("");
-  const [soHoaDon, setSoHoaDon] = useState("");
-  const [ghiChu, setGhiChu] = useState("");
-  const [fileChungTu, setFileChungTu] = useState<File | null>(null);
-  const [anhXemTruoc, setAnhXemTruoc] = useState<string | null>(null);
-
-  const [tuKhoaTim, setTuKhoaTim] = useState("");
-  const [selectedVariantId, setSelectedVariantId] = useState("");
-  const [lines, setLines] = useState<ReceiptLineState[]>([]);
-  const [dangLuu, setDangLuu] = useState(false);
+  }, [products, nhaCungCapId]);
 
   const filteredVariants = useMemo(() => {
     const q = tuKhoaTim.trim().toLowerCase();
@@ -240,7 +242,17 @@ export function AdminImportReceiptModal({
             label="Nhà cung cấp / Nhà phân phối"
             required
             value={nhaCungCapId}
-            onChange={(e) => setNhaCungCapId(e.target.value)}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              setNhaCungCapId(nextId);
+              if (lines.length > 0) {
+                setLines([]);
+                toast.info(
+                  "Đã làm mới danh sách biến thể theo nhà cung cấp vừa chọn."
+                );
+              }
+              setTuKhoaTim("");
+            }}
             options={
               activeSuppliers.length > 0
                 ? activeSuppliers.map((s) => ({
@@ -266,9 +278,15 @@ export function AdminImportReceiptModal({
               Chọn biến thể sản phẩm nhập kho
             </h3>
             <span className="text-xs text-slate-500">
-              Danh sách tự động tải từ các sản phẩm đã khai báo
+              Chỉ hiển thị các sản phẩm thuộc nhà cung cấp đã chọn ({allVariants.length} biến thể)
             </span>
           </div>
+
+          {allVariants.length === 0 && nhaCungCapId && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Nhà cung cấp này hiện chưa có sản phẩm nào được gán. Vui lòng gán nhà cung cấp cho sản phẩm tại mục <strong>Sản phẩm &amp; Biến thể</strong> trước khi lập phiếu nhập.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
             <div className="md:col-span-4">

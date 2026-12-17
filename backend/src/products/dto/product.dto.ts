@@ -39,6 +39,10 @@ export class CreateProductDto {
     thuongHieuId!: string;
 
     @IsOptional()
+    @IsString({ message: 'Mã nhà cung cấp không hợp lệ' })
+    nhaCungCapId?: string;
+
+    @IsOptional()
     @IsString({ message: 'Đường dẫn ảnh đại diện phải là chuỗi ký tự' })
     anhDaiDien?: string;
 
@@ -79,6 +83,10 @@ export class UpdateProductDto {
     @IsNotEmpty({ message: 'Vui lòng chọn thương hiệu cho sản phẩm' })
     @IsString({ message: 'Mã thương hiệu không hợp lệ' })
     thuongHieuId!: string;
+
+    @IsOptional()
+    @IsString({ message: 'Mã nhà cung cấp không hợp lệ' })
+    nhaCungCapId?: string;
 
     @IsOptional()
     @IsString({ message: 'Đường dẫn ảnh đại diện phải là chuỗi ký tự' })

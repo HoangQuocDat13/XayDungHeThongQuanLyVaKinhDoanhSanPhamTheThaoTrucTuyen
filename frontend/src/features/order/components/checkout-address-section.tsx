@@ -180,7 +180,7 @@ export function CheckoutAddressSection({
                 </div>
             )}
 
-            <div className="mt-5 rounded-xl border border-teal-200/80 bg-primary-50/40 p-4 text-xs text-slate-700 flex items-start gap-3">
+            {/* <div className="mt-5 rounded-xl border border-teal-200/80 bg-primary-50/40 p-4 text-xs text-slate-700 flex items-start gap-3">
                 <Truck size={18} className="mt-0.5 shrink-0 text-primary" />
                 <div>
                     <p className="font-semibold text-slate-900">
@@ -190,7 +190,7 @@ export function CheckoutAddressSection({
                         Phí vận chuyển được tính tự động dựa trên khu vực nhận hàng và khối lượng đơn hàng.
                     </p>
                 </div>
-            </div>
+            </div> */}
 
             <div className="mt-4">
                 <Textarea

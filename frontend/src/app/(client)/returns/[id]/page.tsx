@@ -7,6 +7,7 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  CheckCircle2,
   Clock3,
   Landmark,
   PackageCheck,
@@ -18,13 +19,14 @@ import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { layChiTietDoiTraApi } from "@/features/return/services/returns.service";
 import {
+  formatDateTime,
   formatVND,
   getLoaiDoiTraLabel,
   getTrangThaiDoiTraLabel,
   getTrangThaiDoiTraVariant,
   getTrangThaiDonLabel,
   getTrangThaiDonVariant,
-  getTrangThaiGhnLabel,
+  getTrangThaiThuHoiGhnLabel,
   isConfiguredImageHost,
 } from "@/lib/utils";
 import type { YeuCauDoiTra } from "@/types";
@@ -377,23 +379,80 @@ export default function ReturnDetailPage({
           </div>
 
           {request.maVanDonThuHoi && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <Truck size={16} className="text-primary" aria-hidden="true" />
-                <h2>Vận chuyển thu hồi hàng</h2>
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-base font-bold text-slate-900">
+                  <Truck size={17} className="text-primary" aria-hidden="true" />
+                  <h2>Lịch sử vận chuyển thu hồi</h2>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Mã vận đơn:{" "}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {request.maVanDonThuHoi}
+                  </span>
+                </p>
               </div>
-              <p className="text-xs text-slate-600">
-                Mã vận đơn:{" "}
-                <span className="font-mono font-semibold text-slate-900">
-                  {request.maVanDonThuHoi}
-                </span>
-              </p>
-              <p className="text-xs text-slate-600">
-                Trạng thái:{" "}
-                <strong className="text-slate-900">
-                  {getTrangThaiGhnLabel(request.trangThaiThuHoi)}
-                </strong>
-              </p>
+
+              {request.lichSuThuHoi && request.lichSuThuHoi.length > 0 ? (
+                <ol className="space-y-4">
+                  {request.lichSuThuHoi.map(function (entry, idx) {
+                    const isLatest =
+                      idx === (request.lichSuThuHoi?.length ?? 0) - 1;
+                    return (
+                      <li
+                        key={entry.trangThai + "-" + entry.thoiDiem + "-" + idx}
+                        className="relative flex gap-3"
+                      >
+                        {idx < (request.lichSuThuHoi?.length ?? 0) - 1 && (
+                          <span
+                            className="absolute left-3.5 top-7 h-full w-px bg-slate-200"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={
+                            "relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full " +
+                            (isLatest
+                              ? "bg-primary text-white"
+                              : "bg-slate-100 text-slate-500")
+                          }
+                        >
+                          {isLatest ? (
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                          ) : (
+                            <Clock3 size={14} aria-hidden="true" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1 pb-1">
+                          <p
+                            className={
+                              "text-xs font-semibold " +
+                              (isLatest ? "text-slate-900" : "text-slate-700")
+                            }
+                          >
+                            {getTrangThaiThuHoiGhnLabel(entry.trangThai)}
+                          </p>
+                          {entry.moTa && (
+                            <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">
+                              {entry.moTa}
+                            </p>
+                          )}
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {formatDateTime(entry.thoiDiem)}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className="text-xs text-slate-600">
+                  Trạng thái:{" "}
+                  <strong className="text-slate-900">
+                    {getTrangThaiThuHoiGhnLabel(request.trangThaiThuHoi)}
+                  </strong>
+                </p>
+              )}
             </div>
           )}
         </aside>

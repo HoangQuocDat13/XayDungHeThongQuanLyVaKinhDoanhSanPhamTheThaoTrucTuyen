@@ -914,11 +914,60 @@ async function main() {
         bangNhaCungCap[ncc.maSoThue] = savedNcc;
     }
 
-    console.log('7. Đồng bộ 3 Phiếu nhập kho mẫu kèm chi tiết biến thể & sổ kho...');
-    const dsBienTheMau = await prisma.bienTheSanPham.findMany({
-        take: 9,
-        orderBy: { sku: 'asc' },
+    console.log('6b. Tự động gán Nhà cung cấp tương ứng cho các sản phẩm chưa có nhà cung cấp...');
+    const tatCaSpDeGanNcc = await prisma.sanPham.findMany({
+        include: {
+            monTheThao: true,
+            thuongHieu: true,
+        },
     });
+    const nccNikeAdidas = bangNhaCungCap['0301245678'];
+    const nccAChau = bangNhaCungCap['0314567890'];
+    const nccSaiGon = bangNhaCungCap['0309876543'];
+
+    for (const sp of tatCaSpDeGanNcc) {
+        if (sp.nhaCungCapId) continue;
+        const slugMon = (sp.monTheThao?.duongDanNgan || '').toLowerCase();
+        const tenHang = (sp.thuongHieu?.ten || '').toLowerCase();
+        let nccChon = nccNikeAdidas;
+
+        if (
+            slugMon === 'cau-long' ||
+            slugMon === 'bong-chuyen' ||
+            ['yonex', 'li-ning', 'mizuno', 'asics', 'mikasa'].includes(tenHang)
+        ) {
+            nccChon = nccAChau;
+        } else if (
+            sp.loaiSanPham === LoaiSanPham.PHU_KIEN ||
+            sp.loaiSanPham === LoaiSanPham.QUAN_AO ||
+            sp.loaiSanPham === LoaiSanPham.DUNG_CU
+        ) {
+            nccChon = nccSaiGon;
+        }
+
+        if (nccChon) {
+            await prisma.sanPham.update({
+                where: { id: sp.id },
+                data: { nhaCungCapId: nccChon.id },
+            });
+        }
+    }
+
+    console.log('7. Đồng bộ 3 Phiếu nhập kho mẫu kèm chi tiết biến thể & sổ kho...');
+    const layBienTheTheoNcc = async (nccId) => {
+        if (!nccId) return [];
+        return prisma.bienTheSanPham.findMany({
+            where: { sanPham: { nhaCungCapId: nccId } },
+            take: 3,
+            orderBy: { sku: 'asc' },
+        });
+    };
+
+    const [btNcc1, btNcc2, btNcc3] = await Promise.all([
+        layBienTheTheoNcc(nccNikeAdidas?.id),
+        layBienTheTheoNcc(nccAChau?.id),
+        layBienTheTheoNcc(nccSaiGon?.id),
+    ]);
 
     const DANH_SACH_PHIEU_NHAP_MAU = [
         {
@@ -927,7 +976,7 @@ async function main() {
             soHoaDon: 'HD-GTGT-0001824',
             ghiChu: 'Nhập lô giày thể thao chính hãng đầu tháng 12, đủ hóa đơn GTGT và tem phân phối.',
             ngayNhap: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
-            bienTheSlice: dsBienTheMau.slice(0, 3),
+            bienTheSlice: btNcc1,
             soLuongMoiDong: 10,
         },
         {
@@ -936,7 +985,7 @@ async function main() {
             soHoaDon: 'HD-GTGT-0002109',
             ghiChu: 'Nhập bổ sung lô vợt & giày sân trong nhà kèm chứng nhận xuất xứ CO/CQ.',
             ngayNhap: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000),
-            bienTheSlice: dsBienTheMau.slice(3, 6),
+            bienTheSlice: btNcc2,
             soLuongMoiDong: 8,
         },
         {
@@ -945,7 +994,7 @@ async function main() {
             soHoaDon: 'HD-GTGT-0002456',
             ghiChu: 'Nhập bổ sung phụ kiện & trang phục thi đấu phục vụ đợt khuyến mãi cuối năm.',
             ngayNhap: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
-            bienTheSlice: dsBienTheMau.slice(6, 9),
+            bienTheSlice: btNcc3,
             soLuongMoiDong: 12,
         },
     ];

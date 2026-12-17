@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { ArrowRight, Newspaper } from "lucide-react";
-import { Avatar } from "@/components/ui/avatar";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -105,19 +104,9 @@ export default function NewsArticlePage({
           <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-slate-900 sm:text-4xl">
             {article.tieuDe}
           </h1>
-          <div className="mt-4 flex items-center gap-3">
-            <Avatar
-              src={article.tacGia?.anhDaiDien}
-              name={article.tacGia?.hoTen ?? "SportZone"}
-              size="sm"
-            />
-            <div className="text-xs text-slate-600">
-              <span className="font-semibold text-slate-900">
-                {article.tacGia?.hoTen ?? "Ban biên tập SportZone"}
-              </span>{" "}
-              · Đăng ngày {formatDate(article.ngayDang)}
-            </div>
-          </div>
+          <p className="mt-4 text-xs text-slate-600">
+            Đăng ngày {formatDate(article.ngayDang)}
+          </p>
         </header>
 
         {article.anhBia && (

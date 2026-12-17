@@ -138,11 +138,13 @@ export interface SanPham {
   loaiSanPham?: LoaiSanPham;
   monTheThaoId: string;
   thuongHieuId: string;
+  nhaCungCapId?: string | null;
   anHien: boolean;
   ngayTao: string;
   ngayCapNhat: string;
   monTheThao?: MonTheThao;
   thuongHieu?: ThuongHieu;
+  nhaCungCap?: NhaCungCap | null;
   hinhAnh?: HinhAnhSanPham[];
   bienThe?: BienTheSanPham[];
   danhGia?: DanhGia[];
@@ -291,6 +293,12 @@ export interface ChiTietDoiTra {
   bienTheMoi?: BienTheSanPham & { sanPham?: SanPham };
 }
 
+export interface LichSuThuHoiItem {
+  trangThai: string;
+  moTa: string;
+  thoiDiem: string;
+}
+
 export interface YeuCauDoiTra {
   id: string;
   donHangId: string;
@@ -307,6 +315,7 @@ export interface YeuCauDoiTra {
   chuTaiKhoan?: string | null;
   maVanDonThuHoi?: string | null;
   trangThaiThuHoi?: string | null;
+  lichSuThuHoi?: LichSuThuHoiItem[];
   donHangDoiId?: string | null;
   donHangDoi?: DonHang | null;
   ngayTao: string;

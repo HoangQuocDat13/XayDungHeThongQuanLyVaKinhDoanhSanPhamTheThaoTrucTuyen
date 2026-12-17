@@ -2,15 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  CheckCircle2,
-  CreditCard,
-  Package,
-  ShieldCheck,
-  ShoppingBag,
-  Truck,
-} from "lucide-react";
+import { ArrowRight, ShoppingBag } from "lucide-react";
 import { toast } from "react-toastify";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,8 +15,9 @@ import {
   CheckoutAddressSection,
   type CheckoutAddressFormValues,
 } from "@/features/order/components/checkout-address-section";
+import { CheckoutPaymentMethodSection } from "@/features/order/components/checkout-payment-method-section";
+import { CheckoutSuccessView } from "@/features/order/components/checkout-success-view";
 import { CheckoutSummarySidebar } from "@/features/order/components/checkout-summary-sidebar";
-import { OrderVnpayBox } from "@/features/order/components/order-vnpay-box";
 import {
   taoDonHangMoiApi,
   tinhPhiVanChuyenGhnApi,
@@ -32,12 +25,7 @@ import {
 import { kiemTraMaGiamGiaApi } from "@/features/promotions/services/promotions.service";
 import { layHoSoCaNhanApi } from "@/features/user/services/users.service";
 import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
-import {
-  cn,
-  formatDiaChi,
-  formatVND,
-  getPhuongThucThanhToanLabel,
-} from "@/lib/utils";
+import { formatDiaChi, formatVND } from "@/lib/utils";
 import type { DonHang, PhuongThucThanhToan } from "@/types";
 
 export default function CheckoutPage() {
@@ -380,84 +368,7 @@ export default function CheckoutPage() {
   }
 
   if (placedOrder) {
-    const tongSoLuongDaMua =
-      placedOrder.chiTiet?.reduce((sum, ct) => sum + ct.soLuong, 0) ?? 0;
-    const laThanhToanOnlineChuaTra =
-      placedOrder.thanhToan?.phuongThuc === "TRUYEN_TUYEN" &&
-      placedOrder.thanhToan?.trangThai === "CHUA_THANH_TOAN";
-
-    return (
-      <section className="mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:py-16">
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-10">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-success-light text-success">
-            <CheckCircle2 size={32} aria-hidden="true" />
-          </div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Đặt hàng thành công
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
-            Cảm ơn bạn đã đặt hàng!
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Mã đơn hàng của bạn:{" "}
-            <strong className="font-mono text-slate-900">
-              {placedOrder.maDonHang}
-            </strong>
-          </p>
-
-          <div className="mt-6 rounded-2xl bg-slate-50 p-6 text-left text-sm space-y-2">
-            <p className="text-slate-700">
-              <strong className="text-slate-900">Người nhận:</strong>{" "}
-              {placedOrder.tenNguoiNhan} · {placedOrder.soDienThoaiNhan}
-            </p>
-            <p className="text-slate-700">
-              <strong className="text-slate-900">Địa chỉ giao:</strong>{" "}
-              {placedOrder.diaChiGiaoHang}
-            </p>
-            <p className="text-slate-700">
-              <strong className="text-slate-900">Đơn vị vận chuyển:</strong>{" "}
-              Giao Hàng Nhanh · Phí vận chuyển:{" "}
-              <strong>{formatVND(placedOrder.phiVanChuyen)}</strong>
-            </p>
-            <p className="text-slate-700">
-              <strong className="text-slate-900">Hình thức thanh toán:</strong>{" "}
-              {getPhuongThucThanhToanLabel(
-                placedOrder.thanhToan?.phuongThuc ?? "COD"
-              )}
-            </p>
-            <p className="text-slate-700">
-              <strong className="text-slate-900">Tổng thanh toán:</strong>{" "}
-              <span className="font-bold text-primary">
-                {formatVND(placedOrder.thanhTien)}
-              </span>{" "}
-              ({tongSoLuongDaMua} sản phẩm)
-            </p>
-          </div>
-
-          {laThanhToanOnlineChuaTra && (
-            <div className="mt-6">
-              <OrderVnpayBox order={placedOrder} />
-            </div>
-          )}
-
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              href={`/orders/${placedOrder.id}`}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
-            >
-              <Package size={17} aria-hidden="true" />
-              <span>Xem chi tiết đơn hàng</span>
-            </Link>
-            <Link
-              href="/products"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-primary hover:text-primary"
-            >
-              <span>Tiếp tục mua sắm</span>
-            </Link>
-          </div>
-        </div>
-      </section>
-    );
+    return <CheckoutSuccessView order={placedOrder} />;
   }
 
   if (checkoutItems.length === 0) {
@@ -518,76 +429,10 @@ export default function CheckoutPage() {
             formError={formError}
           />
 
-          {/* Payment Method */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
-            <div className="mb-6 flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary">
-                <CreditCard size={20} aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Phương thức thanh toán
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Chọn hình thức thanh toán phù hợp với bạn
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {[
-                {
-                  id: "COD" as PhuongThucThanhToan,
-                  title: "Thanh toán khi nhận hàng",
-                  detail:
-                    "Kiểm tra kiện hàng khi nhận và thanh toán tiền mặt trực tiếp cho nhân viên giao hàng.",
-                  icon: Truck,
-                },
-                {
-                  id: "TRUYEN_TUYEN" as PhuongThucThanhToan,
-                  title: "Thanh toán trực tuyến qua VNPay",
-                  detail:
-                    "Thanh toán nhanh chóng bằng thẻ ATM nội địa, thẻ quốc tế hoặc ứng dụng ngân hàng qua cổng VNPay.",
-                  icon: ShieldCheck,
-                },
-              ].map((method) => {
-                const MethodIcon = method.icon;
-                return (
-                  <label
-                    key={method.id}
-                    className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition",
-                      paymentMethod === method.id
-                        ? "border-primary bg-primary-50/50 ring-1 ring-primary/20"
-                        : "border-slate-200 hover:border-slate-300"
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="phuongThucThanhToan"
-                      value={method.id}
-                      checked={paymentMethod === method.id}
-                      onChange={() => setPaymentMethod(method.id)}
-                      className="mt-1 h-4 w-4 accent-teal-700"
-                    />
-                    <MethodIcon
-                      size={18}
-                      className="mt-0.5 shrink-0 text-primary"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-slate-900">
-                        {method.title}
-                      </span>
-                      <span className="mt-1 block text-xs leading-relaxed text-slate-600">
-                        {method.detail}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </section>
+          <CheckoutPaymentMethodSection
+            paymentMethod={paymentMethod}
+            onChange={setPaymentMethod}
+          />
         </div>
 
         <CheckoutSummarySidebar

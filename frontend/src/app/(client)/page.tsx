@@ -371,8 +371,7 @@ export default function ClientHomePage() {
                   </div>
                   <div className="flex flex-1 flex-col p-6">
                     <p className="text-xs text-slate-600">
-                      {formatDate(article.ngayDang)} ·{" "}
-                      {article.tacGia?.hoTen ?? "SportZone"}
+                      {formatDate(article.ngayDang)}
                     </p>
                     <h3 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-primary">
                       {article.tieuDe}

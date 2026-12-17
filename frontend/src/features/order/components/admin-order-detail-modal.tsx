@@ -84,6 +84,10 @@ export function AdminOrderDetailModal({
             toast.error("Trạng thái chuyển tiếp không hợp lệ theo quy trình đơn hàng.");
             return;
         }
+        if (nextStatus === "DA_HUY" && note.trim().length < 5) {
+            toast.error("Vui lòng nhập lý do hủy đơn (tối thiểu 5 ký tự) để thông báo cho khách hàng.");
+            return;
+        }
 
         setDangCapNhat(true);
         try {
@@ -166,11 +170,18 @@ export function AdminOrderDetailModal({
         }
     }
 
+    const trangThaiGhnHienTai = (order?.trangThaiVanChuyen ?? "").toLowerCase();
     const daGiaoThanhCongChoKhachXacNhan =
         order?.trangThai === "DANG_VAN_CHUYEN" &&
-        (order?.trangThaiVanChuyen ?? "").toLowerCase() === "delivered";
+        trangThaiGhnHienTai === "delivered";
+    const daGiaoChoBuuTaDangVanChuyen =
+        order?.trangThai === "DANG_VAN_CHUYEN" &&
+        Boolean(order?.maVanDon) &&
+        !["", "ready_to_pick", "picking", "money_collect_picking"].includes(
+            trangThaiGhnHienTai
+        );
     const allowedNextStatuses =
-        !order || daGiaoThanhCongChoKhachXacNhan
+        !order || daGiaoThanhCongChoKhachXacNhan || daGiaoChoBuuTaDangVanChuyen
             ? []
             : NEXT_STATUS_OPTIONS[order.trangThai];
     const yeuCauHuy = order ? kiemTraYeuCauHuyDon(order) : null;
@@ -440,7 +451,13 @@ export function AdminOrderDetailModal({
                     </div>
 
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                        <div className="space-y-3 lg:col-span-6">
+                        <div
+                            className={
+                                allowedNextStatuses.length > 0
+                                    ? "space-y-3 lg:col-span-6"
+                                    : "space-y-3 lg:col-span-12"
+                            }
+                        >
                             <h3 className="text-sm font-semibold text-slate-900">
                                 Lịch sử trạng thái đơn hàng
                             </h3>
@@ -487,8 +504,8 @@ export function AdminOrderDetailModal({
                             </ol>
                         </div>
 
-                        <div className="lg:col-span-6">
-                            {allowedNextStatuses.length > 0 ? (
+                        {allowedNextStatuses.length > 0 && (
+                            <div className="lg:col-span-6">
                                 <form
                                     onSubmit={handleUpdateStatus}
                                     className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-6"
@@ -508,42 +525,35 @@ export function AdminOrderDetailModal({
                                         }))}
                                     />
                                     <Textarea
-                                        label="Ghi chú xử lý (tùy chọn)"
+                                        label={
+                                            nextStatus === "DA_HUY"
+                                                ? "Lý do hủy đơn (bắt buộc để hiển thị cho khách hàng)"
+                                                : "Ghi chú xử lý (tùy chọn)"
+                                        }
+                                        required={nextStatus === "DA_HUY"}
                                         rows={3}
                                         value={note}
                                         onChange={(e) => setNote(e.target.value)}
-                                        placeholder="Ví dụ: Đã bàn giao kiện hàng cho đơn vị vận chuyển..."
+                                        placeholder={
+                                            nextStatus === "DA_HUY"
+                                                ? "Ví dụ: Sản phẩm phát hiện lỗi khi kiểm tra đóng gói, cửa hàng xin phép hủy đơn và hoàn tiền..."
+                                                : "Ví dụ: Đã xác nhận đơn hàng, đang tiến hành đóng gói..."
+                                        }
                                     />
                                     <div className="flex justify-end">
-                                        <Button type="submit" loading={dangCapNhat}>
-                                            Xác nhận cập nhật
+                                        <Button
+                                            type="submit"
+                                            variant={nextStatus === "DA_HUY" ? "danger" : "primary"}
+                                            loading={dangCapNhat}
+                                        >
+                                            {nextStatus === "DA_HUY"
+                                                ? "Xác nhận hủy đơn"
+                                                : "Xác nhận cập nhật"}
                                         </Button>
                                     </div>
                                 </form>
-                            ) : daGiaoThanhCongChoKhachXacNhan ? (
-                                <div className="rounded-2xl border border-teal-200 bg-primary-50/50 p-6 text-sm text-slate-700 space-y-1.5">
-                                    <p className="font-semibold text-slate-900">
-                                        Đã giao hàng thành công – Chờ khách xác nhận
-                                    </p>
-                                    <p className="leading-relaxed">
-                                        Người bán không có quyền bấm Hoàn thành. Đơn hàng sẽ tự động chuyển sang{" "}
-                                        <strong>Hoàn thành</strong> ngay khi khách hàng bấm{" "}
-                                        <strong>Đã nhận được hàng</strong> hoặc sau 3 ngày nếu không có yêu cầu đổi/trả.
-                                    </p>
-                                </div>
-                            ) : (
-                                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">
-                                    <p className="font-semibold text-slate-900">
-                                        Đơn hàng đã ở trạng thái kết thúc
-                                    </p>
-                                    <p className="mt-1 leading-relaxed">
-                                        Đơn hàng đang ở trạng thái{" "}
-                                        <strong>{getTrangThaiDonLabel(order.trangThai)}</strong> nên
-                                        không thể chuyển đổi thêm.
-                                    </p>
-                                </div>
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

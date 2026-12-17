@@ -70,8 +70,7 @@ export default function NewsPage() {
               </Link>
               <div className="flex flex-1 flex-col p-6">
                 <p className="text-xs text-slate-600">
-                  {formatDate(article.ngayDang)} ·{" "}
-                  {article.tacGia?.hoTen ?? "SportZone"}
+                  {formatDate(article.ngayDang)}
                 </p>
                 <Link href={`/news/${article.duongDanNgan}`}>
                   <h2 className="mt-2 line-clamp-2 text-lg font-semibold leading-snug text-slate-900 transition-colors group-hover:text-primary">

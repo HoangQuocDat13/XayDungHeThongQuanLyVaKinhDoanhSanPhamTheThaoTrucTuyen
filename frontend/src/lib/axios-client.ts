@@ -50,6 +50,7 @@ axiosClient.interceptors.response.use(
             ) {
                 localStorage.removeItem("sportzone_access_token");
                 localStorage.removeItem("sportzone-auth");
+                localStorage.removeItem("sportzone-cart");
                 window.location.href = "/login";
             }
         }

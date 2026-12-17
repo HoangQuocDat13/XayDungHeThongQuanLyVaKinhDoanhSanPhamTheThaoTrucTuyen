@@ -104,6 +104,7 @@ export class ProductsService {
         return {
             monTheThao: true,
             thuongHieu: true,
+            nhaCungCap: true,
             hinhAnh: {
                 orderBy: {
                     thuTu: 'asc' as const,
@@ -379,6 +380,7 @@ export class ProductsService {
                     loaiSanPham: loaiSanPhamLuu,
                     monTheThaoId: duLieu.monTheThaoId,
                     thuongHieuId: duLieu.thuongHieuId,
+                    nhaCungCapId: duLieu.nhaCungCapId?.trim() || null,
                     anHien: trangThaiAnHien,
                 },
             });
@@ -548,6 +550,7 @@ export class ProductsService {
                     loaiSanPham: loaiSanPhamLuu,
                     monTheThaoId: duLieu.monTheThaoId,
                     thuongHieuId: duLieu.thuongHieuId,
+                    nhaCungCapId: duLieu.nhaCungCapId?.trim() || null,
                     anHien: trangThaiAnHien,
                 },
             });

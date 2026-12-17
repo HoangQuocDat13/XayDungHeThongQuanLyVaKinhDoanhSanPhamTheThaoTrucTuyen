@@ -15,13 +15,20 @@ import {
 } from "@/features/product/services/products.service";
 import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
 import { cn, slugifyVi } from "@/lib/utils";
-import type { LoaiSanPham, MonTheThao, SanPham, ThuongHieu } from "@/types";
+import type {
+    LoaiSanPham,
+    MonTheThao,
+    NhaCungCap,
+    SanPham,
+    ThuongHieu,
+} from "@/types";
 
 interface AdminProductFormModalProps {
     open: boolean;
     editingProduct: SanPham | null;
     sportsList: MonTheThao[];
     brandsList: ThuongHieu[];
+    suppliersList?: NhaCungCap[];
     onClose: () => void;
     onSaved: (savedProduct: SanPham, isEdit: boolean) => void;
 }
@@ -42,6 +49,7 @@ const INITIAL_FORM = {
     loaiSanPham: "GIAY" as LoaiSanPham,
     thuongHieuId: "",
     monTheThaoId: "",
+    nhaCungCapId: "",
     moTa: "",
     anHien: true,
 };
@@ -51,6 +59,7 @@ export function AdminProductFormModal({
     editingProduct,
     sportsList,
     brandsList,
+    suppliersList = [],
     onClose,
     onSaved,
 }: AdminProductFormModalProps) {
@@ -70,6 +79,7 @@ export function AdminProductFormModal({
                 loaiSanPham: editingProduct.loaiSanPham ?? "GIAY",
                 thuongHieuId: editingProduct.thuongHieuId,
                 monTheThaoId: editingProduct.monTheThaoId,
+                nhaCungCapId: editingProduct.nhaCungCapId ?? "",
                 moTa: editingProduct.moTa,
                 anHien: editingProduct.anHien,
             });
@@ -330,6 +340,23 @@ export function AdminProductFormModal({
                         options={brandsList.map((b) => ({ value: b.id, label: b.ten }))}
                     />
                 </div>
+
+                {suppliersList.length > 0 && (
+                    <Select
+                        label="Nhà cung cấp / Nhà phân phối"
+                        value={form.nhaCungCapId}
+                        onChange={(e) =>
+                            setForm({ ...form, nhaCungCapId: e.target.value })
+                        }
+                        options={[
+                            { value: "", label: "-- Chưa gán nhà cung cấp --" },
+                            ...suppliersList.map((s) => ({
+                                value: s.id,
+                                label: s.maSoThue ? `${s.ten} (MST: ${s.maSoThue})` : s.ten,
+                            })),
+                        ]}
+                    />
+                )}
 
                 <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">

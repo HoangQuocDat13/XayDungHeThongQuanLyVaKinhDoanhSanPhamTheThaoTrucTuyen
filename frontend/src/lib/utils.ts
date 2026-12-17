@@ -254,6 +254,25 @@ export function getTrangThaiGhnLabel(status?: string | null): string {
   return labels[key] ?? status;
 }
 
+export function getTrangThaiThuHoiGhnLabel(status?: string | null): string {
+  if (!status) return "Chưa tạo vận đơn thu hồi";
+  const key = status.toLowerCase();
+  const labels: Record<string, string> = {
+    ready_to_pick: "Chờ bưu tá đến lấy hàng hoàn",
+    picking: "Bưu tá đang đến lấy hàng hoàn",
+    money_collect_picking: "Đang liên hệ khách hàng lấy hàng hoàn",
+    picked: "Đã lấy hàng hoàn từ khách hàng",
+    storing: "Hàng hoàn đang lưu tại kho phân loại",
+    transporting: "Hàng hoàn đang luân chuyển về kho",
+    sorting: "Hàng hoàn đang phân loại giao về kho",
+    delivering: "Đang giao hàng hoàn về kho SportZone",
+    delivery_fail: "Giao về kho thất bại (hẹn giao lại)",
+    delivered: "Đã giao về kho – Chờ shop xác nhận",
+    cancel: "Vận đơn thu hồi đã hủy",
+  };
+  return labels[key] ?? getTrangThaiGhnLabel(status);
+}
+
 export function getLoaiDoiTraLabel(loai: string): string {
   const labels: Record<string, string> = {
     DOI_HANG: "Đổi hàng",

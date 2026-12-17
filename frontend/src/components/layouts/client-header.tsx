@@ -58,8 +58,10 @@ export function ClientHeader() {
   useEffect(() => {
     if (isAuthenticated) {
       fetchServerCart();
+    } else {
+      clearLocalOnly();
     }
-  }, [isAuthenticated, fetchServerCart]);
+  }, [isAuthenticated, fetchServerCart, clearLocalOnly]);
 
   useEffect(() => {
     async function taiDanhSachMon() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { RotateCcw, Search, PackageSearch } from "lucide-react";
 import type { SanPham } from "@/types";
@@ -171,15 +171,15 @@ export function ProductListing({
     setPage(1);
   };
 
+  const handleUrlQueryChange = useCallback((nextQ: string) => {
+    setQuery(nextQ);
+    setPage(1);
+  }, []);
+
   return (
     <div>
       <Suspense fallback={null}>
-        <SearchParamSync
-          onQueryChange={(nextQ) => {
-            setQuery(nextQ);
-            setPage(1);
-          }}
-        />
+        <SearchParamSync onQueryChange={handleUrlQueryChange} />
       </Suspense>
 
       {/* Filter panel */}

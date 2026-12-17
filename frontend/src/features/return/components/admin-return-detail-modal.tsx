@@ -5,23 +5,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
     ArrowRight,
-    Check,
     ExternalLink,
     Landmark,
     PackageCheck,
-    RefreshCw,
-    RotateCcw,
-    Truck,
-    X,
+    UserCheck,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { AdminReturnActionPanel } from "@/features/return/components/admin-return-action-panel";
+import { AdminReturnPickupSection } from "@/features/return/components/admin-return-pickup-section";
 import {
     capNhatTrangThaiDoiTraAdminApi,
     dongBoTrangThaiThuHoiGhnAdminApi,
@@ -31,77 +24,44 @@ import type { NguoiDungAdmin } from "@/features/user/services/users.service";
 import { layThongBaoLoiTuBackend } from "@/lib/axios-client";
 import {
     formatDateTime,
-    formatVND,
     getLoaiDoiTraLabel,
+    getTrangThaiDoiTraLabel,
+    getTrangThaiDoiTraVariant,
     getTrangThaiDonLabel,
     getTrangThaiDonVariant,
-    getTrangThaiGhnLabel,
     isConfiguredImageHost,
 } from "@/lib/utils";
 import type { TrangThaiDoiTra, YeuCauDoiTra } from "@/types";
 
-const NEXT_RETURN_STATUS_OPTIONS: Record<
-    TrangThaiDoiTra,
-    { value: TrangThaiDoiTra; label: string }[]
-> = {
-    CHO_DUYET: [
-        { value: "CHO_DUYET", label: "Chờ duyệt" },
-        { value: "DA_PHE_DUYET", label: "Đã phê duyệt" },
-        { value: "TU_CHOI", label: "Từ chối yêu cầu" },
-    ],
-    DA_PHE_DUYET: [
-        { value: "DA_PHE_DUYET", label: "Đã phê duyệt" },
-        { value: "DANG_XU_LY", label: "Đang xử lý tại kho" },
-        { value: "HOAN_TAT", label: "Hoàn tất đổi / trả" },
-        { value: "TU_CHOI", label: "Từ chối yêu cầu" },
-    ],
-    DANG_XU_LY: [
-        { value: "DANG_XU_LY", label: "Đang xử lý tại kho" },
-        { value: "HOAN_TAT", label: "Hoàn tất đổi / trả" },
-        { value: "TU_CHOI", label: "Từ chối yêu cầu" },
-    ],
-    HOAN_TAT: [{ value: "HOAN_TAT", label: "Hoàn tất đổi / trả" }],
-    TU_CHOI: [{ value: "TU_CHOI", label: "Từ chối yêu cầu" }],
-};
-
 interface AdminReturnDetailModalProps {
     selectedRequest: YeuCauDoiTra | null;
-    staffMembers: NguoiDungAdmin[];
+    staffMembers?: NguoiDungAdmin[];
     onClose: () => void;
     onUpdated: (updatedRequest: YeuCauDoiTra) => void;
 }
 
 export function AdminReturnDetailModal({
     selectedRequest,
-    staffMembers,
     onClose,
     onUpdated,
 }: AdminReturnDetailModalProps) {
     const [dangCapNhat, setDangCapNhat] = useState<boolean>(false);
     const [dangXuLyGhn, setDangXuLyGhn] = useState<boolean>(false);
-    const [form, setForm] = useState({
-        trangThai: "CHO_DUYET" as TrangThaiDoiTra,
-        nhanVienId: "",
-        ghiChu: "",
-        daNhapLaiKho: true,
-        soTienHoan: "",
-    });
+    const [ghiChu, setGhiChu] = useState<string>("");
+    const [daNhapLaiKho, setDaNhapLaiKho] = useState<boolean>(true);
+    const [soTienHoan, setSoTienHoan] = useState<string>("");
 
     useEffect(() => {
         if (!selectedRequest) return;
-        setForm({
-            trangThai: selectedRequest.trangThai,
-            nhanVienId:
-                selectedRequest.nhanVienXuLyId ?? staffMembers[0]?.id ?? "",
-            ghiChu: selectedRequest.ghiChu ?? "",
-            daNhapLaiKho: selectedRequest.daNhapLaiKho ?? true,
-            soTienHoan:
-                selectedRequest.soTienHoan !== null &&
-                selectedRequest.soTienHoan !== undefined
-                    ? String(selectedRequest.soTienHoan)
-                    : "",
-        });
-    }, [selectedRequest, staffMembers]);
+        setGhiChu(selectedRequest.ghiChu ?? "");
+        setDaNhapLaiKho(selectedRequest.daNhapLaiKho ?? true);
+        setSoTienHoan(
+            selectedRequest.soTienHoan !== null &&
+            selectedRequest.soTienHoan !== undefined
+                ? String(selectedRequest.soTienHoan)
+                : ""
+        );
+    }, [selectedRequest]);
 
     async function handleTaoVanDonThuHoi() {
         if (!selectedRequest) return;
@@ -110,7 +70,7 @@ export function AdminReturnDetailModal({
             const ketQua = await taoVanDonThuHoiGhnAdminApi(selectedRequest.id);
             onUpdated(ketQua.duLieu);
             toast.success(ketQua.thongBao);
-        } catch (error) {
+        } catch (error: unknown) {
             toast.error(layThongBaoLoiTuBackend(error));
         } finally {
             setDangXuLyGhn(false);
@@ -124,7 +84,7 @@ export function AdminReturnDetailModal({
             const ketQua = await dongBoTrangThaiThuHoiGhnAdminApi(selectedRequest.id);
             onUpdated(ketQua.duLieu);
             toast.success(ketQua.thongBao);
-        } catch (error) {
+        } catch (error: unknown) {
             toast.error(layThongBaoLoiTuBackend(error));
         } finally {
             setDangXuLyGhn(false);
@@ -133,43 +93,38 @@ export function AdminReturnDetailModal({
 
     async function applyDecision(
         targetStatus: TrangThaiDoiTra,
-        customNote?: string
+        fallbackNote?: string
     ) {
         if (!selectedRequest) return;
 
-        const finalNote =
-            customNote !== undefined ? customNote.trim() : form.ghiChu.trim();
+        const finalNote = ghiChu.trim() || (fallbackNote ?? "");
+
+        if (targetStatus === "TU_CHOI" && ghiChu.trim().length < 5) {
+            toast.error(
+                "Vui lòng nhập lý do từ chối (tối thiểu 5 ký tự) để thông báo cho khách hàng."
+            );
+            return;
+        }
 
         setDangCapNhat(true);
         try {
             const ketQua = await capNhatTrangThaiDoiTraAdminApi(selectedRequest.id, {
                 trangThai: targetStatus,
-                nhanVienXuLyId: form.nhanVienId !== "" ? form.nhanVienId : null,
                 ghiChu: finalNote,
-                daNhapLaiKho: form.daNhapLaiKho,
+                daNhapLaiKho,
                 soTienHoan:
-                    form.soTienHoan.trim() !== "" && Number(form.soTienHoan) >= 0
-                        ? Number(form.soTienHoan)
+                    soTienHoan.trim() !== "" && Number(soTienHoan) >= 0
+                        ? Number(soTienHoan)
                         : null,
             });
 
-            setForm((prev) => ({
-                ...prev,
-                trangThai: targetStatus,
-                ghiChu: finalNote,
-            }));
             onUpdated(ketQua.duLieu);
             toast.success(ketQua.thongBao);
-        } catch (error) {
+        } catch (error: unknown) {
             toast.error(layThongBaoLoiTuBackend(error));
         } finally {
             setDangCapNhat(false);
         }
-    }
-
-    function handleSaveForm(event: React.FormEvent) {
-        event.preventDefault();
-        applyDecision(form.trangThai);
     }
 
     const proofUrls = selectedRequest
@@ -178,6 +133,10 @@ export function AdminReturnDetailModal({
             .map((s) => s.trim())
             .filter(Boolean)
         : [];
+
+    const coTraHang = Boolean(
+        selectedRequest?.chiTiet?.some((c) => c.loai === "TRA_HANG")
+    );
 
     return (
         <Modal
@@ -197,56 +156,31 @@ export function AdminReturnDetailModal({
         >
             {selectedRequest && (
                 <div className="space-y-6">
-                    {selectedRequest.trangThai === "CHO_DUYET" && (
-                        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-4">
-                            <div className="flex items-center gap-3">
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
-                                    <RotateCcw size={18} aria-hidden="true" />
-                                </span>
-                                <div>
-                                    <p className="text-sm font-semibold text-slate-900">
-                                        Yêu cầu đang chờ phê duyệt
-                                    </p>
-                                    <p className="text-xs text-slate-700">
-                                        Kiểm tra hình ảnh minh chứng bên dưới trước khi phê duyệt hoặc từ chối.
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Button
-                                    size="sm"
-                                    variant="primary"
-                                    loading={dangCapNhat}
-                                    leftIcon={<Check size={15} />}
-                                    onClick={() =>
-                                        applyDecision(
-                                            "DA_PHE_DUYET",
-                                            form.ghiChu ||
-                                            "Đã phê duyệt yêu cầu. Quý khách vui lòng đóng gói sản phẩm gửi về kho SportZone."
-                                        )
-                                    }
-                                >
-                                    Phê duyệt ngay
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="danger"
-                                    loading={dangCapNhat}
-                                    leftIcon={<X size={15} />}
-                                    onClick={() =>
-                                        applyDecision(
-                                            "TU_CHOI",
-                                            form.ghiChu ||
-                                            "Rất tiếc yêu cầu chưa đáp ứng điều kiện đổi trả do thiếu minh chứng hợp lệ."
-                                        )
-                                    }
-                                >
-                                    Từ chối
-                                </Button>
-                            </div>
+                    {/* Thanh trạng thái & Người xử lý (chỉ đọc - tự động lấy từ tài khoản thực hiện) */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-slate-600">Trạng thái hiện tại:</span>
+                            <Badge
+                                variant={getTrangThaiDoiTraVariant(selectedRequest.trangThai)}
+                                dot
+                            >
+                                {getTrangThaiDoiTraLabel(selectedRequest.trangThai)}
+                            </Badge>
                         </div>
-                    )}
+                        {selectedRequest.nhanVienXuLy && (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                                <UserCheck size={14} className="text-primary" aria-hidden="true" />
+                                <span>
+                                    Người xử lý:{" "}
+                                    <strong className="text-slate-900">
+                                        {selectedRequest.nhanVienXuLy.hoTen}
+                                    </strong>
+                                </span>
+                            </span>
+                        )}
+                    </div>
 
+                    {/* Danh sách sản phẩm yêu cầu đổi / trả */}
                     <div className="space-y-3">
                         <h3 className="text-sm font-semibold text-slate-900">
                             Sản phẩm yêu cầu đổi / trả ({selectedRequest.chiTiet?.length ?? 0})
@@ -324,129 +258,7 @@ export function AdminReturnDetailModal({
                         </div>
                     </div>
 
-                    {/* Thông tin thu hồi hàng hoàn qua GHN */}
-                    {(selectedRequest.maVanDonThuHoi ||
-                        selectedRequest.trangThai === "CHO_DUYET" ||
-                        selectedRequest.trangThai === "DA_PHE_DUYET") && (
-                        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200 bg-primary-50/40 p-4">
-                            <div className="flex items-start gap-3">
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-primary">
-                                    <Truck size={18} aria-hidden="true" />
-                                </span>
-                                <div className="space-y-0.5">
-                                    <p className="text-sm font-semibold text-slate-900">
-                                        {selectedRequest.maVanDonThuHoi
-                                            ? `Vận đơn thu hồi: ${selectedRequest.maVanDonThuHoi}`
-                                            : "Thu hồi sản phẩm về kho"}
-                                    </p>
-                                    <p className="text-xs text-slate-700">
-                                        {selectedRequest.maVanDonThuHoi
-                                            ? `Trạng thái thu hồi: ${getTrangThaiGhnLabel(selectedRequest.trangThaiThuHoi)}`
-                                            : "Tạo vận đơn để bưu tá đến địa chỉ khách lấy hàng hoàn về kho kiểm tra."}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {!selectedRequest.maVanDonThuHoi ? (
-                                    <Button
-                                        size="sm"
-                                        variant="primary"
-                                        loading={dangXuLyGhn}
-                                        leftIcon={<Truck size={15} />}
-                                        onClick={handleTaoVanDonThuHoi}
-                                    >
-                                        Tạo vận đơn thu hồi
-                                    </Button>
-                                ) : (
-                                    selectedRequest.trangThai !== "HOAN_TAT" &&
-                                    selectedRequest.trangThai !== "TU_CHOI" && (
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            loading={dangXuLyGhn}
-                                            leftIcon={<RefreshCw size={14} />}
-                                            onClick={handleDongBoThuHoi}
-                                        >
-                                            Đồng bộ trạng thái
-                                        </Button>
-                                    )
-                                )}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Đơn hàng đổi mới đã tạo tự động */}
-                    {selectedRequest.donHangDoi && (
-                        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-                            <div className="flex items-start gap-3">
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                                    <PackageCheck size={18} aria-hidden="true" />
-                                </span>
-                                <div className="space-y-1">
-                                    <p className="text-sm font-semibold text-slate-900">
-                                        Đã tạo đơn hàng đổi:{" "}
-                                        <span className="font-mono text-primary">
-                                            {selectedRequest.donHangDoi.maDonHang}
-                                        </span>
-                                    </p>
-                                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-                                        <Badge
-                                            size="sm"
-                                            variant={getTrangThaiDonVariant(
-                                                selectedRequest.donHangDoi.trangThai
-                                            )}
-                                        >
-                                            {getTrangThaiDonLabel(
-                                                selectedRequest.donHangDoi.trangThai
-                                            )}
-                                        </Badge>
-                                        <span>Thanh toán: 0 đ</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <Link
-                                href="/admin/orders"
-                                onClick={onClose}
-                                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-primary-dark"
-                            >
-                                <span>Đi tới quản lý đơn hàng</span>
-                                <ArrowRight size={14} aria-hidden="true" />
-                            </Link>
-                        </div>
-                    )}
-
-                    {/* Thông tin tài khoản ngân hàng nhận tiền hoàn */}
-                    {(selectedRequest.tenNganHang ||
-                        selectedRequest.soTaiKhoan ||
-                        selectedRequest.chuTaiKhoan) && (
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
-                            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                                <Landmark size={14} className="text-primary" aria-hidden="true" />
-                                <span>Tài khoản ngân hàng nhận tiền hoàn</span>
-                            </div>
-                            <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                                <div>
-                                    <span className="block text-xs text-slate-500">Ngân hàng</span>
-                                    <strong className="text-slate-900">
-                                        {selectedRequest.tenNganHang || "—"}
-                                    </strong>
-                                </div>
-                                <div>
-                                    <span className="block text-xs text-slate-500">Số tài khoản</span>
-                                    <strong className="font-mono text-slate-900">
-                                        {selectedRequest.soTaiKhoan || "—"}
-                                    </strong>
-                                </div>
-                                <div>
-                                    <span className="block text-xs text-slate-500">Chủ tài khoản</span>
-                                    <strong className="text-slate-900">
-                                        {selectedRequest.chuTaiKhoan || "—"}
-                                    </strong>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
+                    {/* Lý do & Ảnh minh chứng */}
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -494,97 +306,100 @@ export function AdminReturnDetailModal({
                         </div>
                     </div>
 
-                    <form
-                        onSubmit={handleSaveForm}
-                        className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-6"
-                    >
-                        <h3 className="text-sm font-semibold text-slate-900">
-                            Cập nhật tiến trình &amp; Ghi chú xử lý
-                        </h3>
-
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Select
-                                label="Trạng thái xử lý"
-                                disabled={
-                                    selectedRequest.trangThai === "HOAN_TAT" ||
-                                    selectedRequest.trangThai === "TU_CHOI"
-                                }
-                                value={form.trangThai}
-                                onChange={(e) =>
-                                    setForm({
-                                        ...form,
-                                        trangThai: e.target.value as TrangThaiDoiTra,
-                                    })
-                                }
-                                options={
-                                    NEXT_RETURN_STATUS_OPTIONS[
-                                        selectedRequest.trangThai
-                                    ]
-                                }
-                            />
-                            {staffMembers.length > 0 && (
-                                <Select
-                                    label="Nhân viên phụ trách"
-                                    value={form.nhanVienId}
-                                    onChange={(e) =>
-                                        setForm({ ...form, nhanVienId: e.target.value })
-                                    }
-                                    options={staffMembers.map((staff) => ({
-                                        value: staff.id,
-                                        label: `${staff.hoTen} (${staff.vaiTro === "QUAN_TRI_VIEN"
-                                            ? "Quản trị viên"
-                                            : "Nhân viên"
-                                            })`,
-                                    }))}
-                                />
-                            )}
+                    {/* Thông tin tài khoản ngân hàng nhận tiền hoàn (nếu khách có trả hàng hoàn tiền) */}
+                    {(selectedRequest.tenNganHang ||
+                        selectedRequest.soTaiKhoan ||
+                        selectedRequest.chuTaiKhoan) && (
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                                <Landmark size={14} className="text-primary" aria-hidden="true" />
+                                <span>Tài khoản ngân hàng nhận tiền hoàn</span>
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                                <div>
+                                    <span className="block text-xs text-slate-500">Ngân hàng</span>
+                                    <strong className="text-slate-900">
+                                        {selectedRequest.tenNganHang || "—"}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-xs text-slate-500">Số tài khoản</span>
+                                    <strong className="font-mono text-slate-900">
+                                        {selectedRequest.soTaiKhoan || "—"}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-xs text-slate-500">Chủ tài khoản</span>
+                                    <strong className="text-slate-900">
+                                        {selectedRequest.chuTaiKhoan || "—"}
+                                    </strong>
+                                </div>
+                            </div>
                         </div>
+                    )}
 
-                        <Textarea
-                            label="Ghi chú phản hồi cho khách hàng"
-                            rows={3}
-                            value={form.ghiChu}
-                            onChange={(e) => setForm({ ...form, ghiChu: e.target.value })}
-                            placeholder="Nhập hướng dẫn gửi hàng hoặc kết quả kiểm tra sản phẩm..."
-                        />
+                    {/* Thông tin vận đơn thu hồi & Lịch sử vận chuyển thu hồi */}
+                    <AdminReturnPickupSection
+                        request={selectedRequest}
+                        dangXuLyGhn={dangXuLyGhn}
+                        onTaoVanDonThuHoi={handleTaoVanDonThuHoi}
+                        onDongBoThuHoi={handleDongBoThuHoi}
+                    />
 
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center pt-1">
-                            <Checkbox
-                                disabled={selectedRequest.trangThai === "HOAN_TAT"}
-                                checked={form.daNhapLaiKho}
-                                onChange={(e) =>
-                                    setForm({ ...form, daNhapLaiKho: e.target.checked })
-                                }
-                                label="Hàng hoàn về còn nguyên vẹn (Nhập lại vào tồn kho bán khi hoàn tất)"
-                            />
-                            {selectedRequest.chiTiet?.some((c) => c.loai === "TRA_HANG") && (
-                                <Input
-                                    label={`Số tiền hoàn trả khách (VND)${
-                                        selectedRequest.soTienHoan
-                                            ? ` · Đề xuất: ${formatVND(selectedRequest.soTienHoan)}`
-                                            : ""
-                                    }`}
-                                    type="number"
-                                    min={0}
-                                    disabled={selectedRequest.trangThai === "HOAN_TAT"}
-                                    value={form.soTienHoan}
-                                    onChange={(e) =>
-                                        setForm({ ...form, soTienHoan: e.target.value })
-                                    }
-                                    placeholder="Nhập số tiền hoàn..."
-                                />
-                            )}
+                    {/* Đơn hàng đổi mới đã tạo tự động */}
+                    {selectedRequest.donHangDoi && (
+                        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                            <div className="flex items-start gap-3">
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                                    <PackageCheck size={18} aria-hidden="true" />
+                                </span>
+                                <div className="space-y-1">
+                                    <p className="text-sm font-semibold text-slate-900">
+                                        Đã tạo đơn hàng đổi:{" "}
+                                        <span className="font-mono text-primary">
+                                            {selectedRequest.donHangDoi.maDonHang}
+                                        </span>
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                                        <Badge
+                                            size="sm"
+                                            variant={getTrangThaiDonVariant(
+                                                selectedRequest.donHangDoi.trangThai
+                                            )}
+                                        >
+                                            {getTrangThaiDonLabel(
+                                                selectedRequest.donHangDoi.trangThai
+                                            )}
+                                        </Badge>
+                                        <span>Thanh toán: 0 đ</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <Link
+                                href="/admin/orders"
+                                onClick={onClose}
+                                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-primary-dark"
+                            >
+                                <span>Đi tới quản lý đơn hàng</span>
+                                <ArrowRight size={14} aria-hidden="true" />
+                            </Link>
                         </div>
+                    )}
 
-                        <div className="flex flex-wrap justify-end gap-2 pt-2">
-                            <Button type="button" variant="secondary" onClick={onClose}>
-                                Đóng
-                            </Button>
-                            <Button type="submit" loading={dangCapNhat}>
-                                Lưu cập nhật
-                            </Button>
-                        </div>
-                    </form>
+                    {/* Khối hành động theo đúng bước hiện tại */}
+                    <AdminReturnActionPanel
+                        request={selectedRequest}
+                        coTraHang={coTraHang}
+                        dangCapNhat={dangCapNhat}
+                        ghiChu={ghiChu}
+                        daNhapLaiKho={daNhapLaiKho}
+                        soTienHoan={soTienHoan}
+                        onGhiChuChange={setGhiChu}
+                        onDaNhapLaiKhoChange={setDaNhapLaiKho}
+                        onSoTienHoanChange={setSoTienHoan}
+                        onApplyDecision={applyDecision}
+                        onClose={onClose}
+                    />
                 </div>
             )}
         </Modal>
